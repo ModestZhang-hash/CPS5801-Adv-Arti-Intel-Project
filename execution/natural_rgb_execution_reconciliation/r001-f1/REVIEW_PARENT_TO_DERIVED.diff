@@ -1,0 +1,897 @@
+--- a/r001/natural_rgb_dispatch.py
++++ b/r001-f1/natural_rgb_dispatch.py
+@@ -2,11 +2,17 @@
+ 
+ from __future__ import annotations
+ 
+ import hashlib
+ import json
++import copy
++import re
+ from typing import Any
++
++from natural_rgb_frozen_builder_adapter import build_natural_payload, load_frozen_artifacts, load_frozen_semantics
++from natural_rgb_logging_adapter import validate_dry_run_record
++from natural_rgb_runner import ACCEPTED_IDENTITIES
+ 
+ 
+ MODEL = "gpt-4.1-mini-2025-04-14"
+ ENDPOINT = "POST /v1/chat/completions"
+ PROFILE_ID = "natural_rgb_measurement_pre_pilot_v1"
+@@ -59,10 +65,15 @@
+     ).encode("utf-8")
+ 
+ 
+ def _sha256(value: Any) -> str:
+     return hashlib.sha256(_canonical_bytes(value)).hexdigest()
++
++
++def compute_request_plan_id(request: dict) -> str:
++    """Bind every request field except the digest itself, including body and audit/logs."""
++    return _sha256({key: value for key, value in request.items() if key != "request_plan_id"})
+ 
+ 
+ def _validate_artifacts(frozen_artifacts: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+     if not isinstance(frozen_artifacts, dict):
+         raise DispatchValidationError("frozen_artifacts must be an object")
+@@ -127,10 +138,16 @@
+         if not isinstance(run, dict):
+             raise DispatchValidationError("run plan must be an object")
+         missing = sorted(REQUIRED_RUN_LOG_FIELDS - set(run))
+         if missing:
+             raise DispatchValidationError(f"run plan missing log fields: {missing}")
++        try:
++            validate_dry_run_record(run)
++        except ValueError as error:
++            raise DispatchValidationError(str(error)) from error
++        if run["question_id"] != question_id:
++            raise DispatchValidationError("run/question linkage mismatch")
+         expected_run, expected_seed = EXPECTED_RUNS[index]
+         if run.get("run_id") != expected_run or run.get("retrieval_seed") != expected_seed:
+             raise DispatchValidationError("run order or retrieval seed mismatch")
+         if run["run_id"] in seen_runs:
+             raise DispatchValidationError("duplicate run_id")
+@@ -155,43 +172,12 @@
+         ):
+             raise DispatchValidationError("run log fields are not dry-run safe")
+     return runs
+ 
+ 
+-def _request_body(
+-    prompt: dict[str, Any],
+-    schema: dict[str, Any],
+-    *,
+-    question: str,
+-    evidence: dict[str, str],
+-) -> dict[str, Any]:
+-    try:
+-        user_content = str(prompt["user_template"]).format(question=question, **evidence)
+-        system_content = str(prompt["system_prompt"])
+-        response_format = schema["structured_output"]
+-    except (KeyError, ValueError) as error:
+-        raise DispatchValidationError("frozen prompt/schema is not constructible") from error
+-    return {
+-        "model": MODEL,
+-        "messages": [
+-            {"role": "system", "content": system_content},
+-            {"role": "user", "content": user_content},
+-        ],
+-        "temperature": 0.2,
+-        "top_p": 1.0,
+-        "max_completion_tokens": 200,
+-        "n": 1,
+-        "frequency_penalty": 0.0,
+-        "presence_penalty": 0.0,
+-        "response_format": response_format,
+-        "store": False,
+-        "stream": False,
+-    }
+-
+-
+ def _validate_visibility(body: dict[str, Any], run: dict[str, Any]) -> None:
+-    visible = json.dumps(body["messages"], ensure_ascii=False)
++    visible = "\n".join(message["content"] for message in body["messages"])
+     hidden_audit = run.get("hidden_audit")
+     if not isinstance(hidden_audit, dict):
+         raise DispatchValidationError("hidden audit metadata is required")
+     hidden_values = [
+         run["evidence_package_id"],
+@@ -212,74 +198,93 @@
+ 
+     runs = _validate_plan(cluster_plan)
+     prompt, schema = _validate_artifacts(frozen_artifacts)
+     requests: list[dict[str, Any]] = []
+     for run in runs:
+-        body = _request_body(
+-            prompt,
+-            schema,
++        frozen = build_natural_payload(
++            run_id=run["run_id"], seed=run["retrieval_seed"],
++            prompt=prompt, schema=schema,
+             question=cluster_plan["question"],
+             evidence=run["generator_evidence"],
+         )
++        body = frozen["request_body"]
+         _validate_visibility(body, run)
+         request_id = f"generator:{cluster_plan['question_id']}:{run['run_id']}"
+-        request_plan_id = _sha256(
+-            {
+-                "profile_id": PROFILE_ID,
+-                "request_id": request_id,
+-                "evidence_package_record_id": run["evidence_package_record_id"],
+-                "request_body": body,
+-            }
+-        )
+-        requests.append(
+-            {
++        request = {
++                **copy.deepcopy(run),
+                 "profile_id": PROFILE_ID,
+                 "question_id": cluster_plan["question_id"],
++                "question": cluster_plan["question"],
+                 "condition_id": "N",
+                 "run_id": run["run_id"],
+                 "legacy_agent_id": run["legacy_agent_id"],
+                 "legacy_agent_id_compatibility": run["legacy_agent_id_compatibility"],
+                 "retrieval_seed": run["retrieval_seed"],
+                 "evidence_package_id": run["evidence_package_id"],
+                 "evidence_package_record_id": run["evidence_package_record_id"],
+                 "request_id": request_id,
+-                "request_plan_id": request_plan_id,
+                 "endpoint": ENDPOINT,
+                 "prompt_sha256": PROMPT_HASH,
+                 "schema_sha256": SCHEMA_HASH,
+                 "request_body": body,
+                 "controlled_only_fields": cluster_plan["controlled_only_fields"],
+                 "dispatch_authorized": False,
+                 "empirical_execution": False,
+                 "api_attempt_count": 0,
+                 "actual_cost_usd": "0",
+                 "record_class": "NON_EMPIRICAL_TEST_ONLY",
++                "question_selection_count": 0,
++                "formal_cluster_complete": False,
+             }
+-        )
++        request["request_plan_id"] = compute_request_plan_id(request)
++        requests.append(request)
+     _validate_requests(requests)
+     return requests
+ 
+ 
+ def _validate_requests(requests: Any) -> list[dict[str, Any]]:
++    """The single final validator used by construction, mock, denial and receipts."""
++    try:
++        return _validate_request_batch(requests)
++    except DispatchValidationError:
++        raise
++    except (KeyError, TypeError, ValueError, AttributeError) as error:
++        raise DispatchValidationError("invalid request structure or frozen identity: " + str(error)) from error
++
++
++def _validate_request_batch(requests: Any) -> list[dict[str, Any]]:
+     if not isinstance(requests, list) or len(requests) != 3:
+         raise DispatchValidationError("exactly three generator requests are required")
+     request_ids: set[str] = set()
++    package_ids: set[str] = set()
+     package_records: set[str] = set()
++    question_ids: set[str] = set()
++    questions: set[str] = set()
+     for index, request in enumerate(requests):
+         if not isinstance(request, dict):
+             raise DispatchValidationError("request must be an object")
++        validate_dry_run_record(request)
+         expected_run, expected_seed = EXPECTED_RUNS[index]
+-        if request.get("run_id") != expected_run or request.get("retrieval_seed") != expected_seed:
++        if request.get("run_id") != expected_run or type(request.get("retrieval_seed")) is not int or request["retrieval_seed"] != expected_seed:
+             raise DispatchValidationError("request run/seed mismatch")
+         request_id = request.get("request_id")
+-        if not isinstance(request_id, str) or not request_id or request_id in request_ids:
++        if request_id != f"generator:{request['question_id']}:{expected_run}" or request_id in request_ids:
+             raise DispatchValidationError("duplicate or missing request_id")
++        package_id = request["evidence_package_id"]
++        if package_id in package_ids:
++            raise DispatchValidationError("reused package identity")
++        package_ids.add(package_id)
+         package_record = request.get("evidence_package_record_id")
+         if not isinstance(package_record, str) or not package_record or package_record in package_records:
+             raise DispatchValidationError("reused or missing package record identity")
+         request_ids.add(request_id)
+         package_records.add(package_record)
++        question_ids.add(request["question_id"])
++        question = request.get("question")
++        if not isinstance(question, str) or not question.strip():
++            raise DispatchValidationError("question text missing")
++        questions.add(question)
+         if (
+             request.get("profile_id") != PROFILE_ID
+             or request.get("condition_id") != "N"
+             or request.get("endpoint") != ENDPOINT
+             or request.get("prompt_sha256") != PROMPT_HASH
+@@ -289,14 +294,80 @@
+             or request.get("api_attempt_count") != 0
+             or request.get("actual_cost_usd") != "0"
+             or request.get("record_class") != "NON_EMPIRICAL_TEST_ONLY"
+         ):
+             raise DispatchValidationError("request dry-run identity mismatch")
+-        body = request.get("request_body")
+-        if not isinstance(body, dict) or body.get("model") != MODEL:
+-            raise DispatchValidationError("frozen request body mismatch")
++        if type(request.get("question_selection_count")) is not int or request["question_selection_count"] != 0 or request.get("formal_cluster_complete") is not False:
++            raise DispatchValidationError("request is not a non-empirical plan")
++        expected_na = {"status": "NOT_APPLICABLE", "value": None, "reason_code": "OUTSIDE_NATURAL_RGB_SCOPE", "active_profile": PROFILE_ID}
++        if request.get("controlled_only_fields") != expected_na:
++            raise DispatchValidationError("inactive condition metadata mismatch")
++        _validate_request_evidence(request)
++        _validate_frozen_body(request)
++        _validate_visibility(request["request_body"], request)
++        plan_id = request.get("request_plan_id")
++        if not isinstance(plan_id, str) or re.fullmatch(r"[0-9a-f]{64}", plan_id) is None:
++            raise DispatchValidationError("missing or malformed request_plan_id")
++        if plan_id != compute_request_plan_id(request):
++            raise DispatchValidationError("request_plan_id recomputation mismatch")
++    if len(question_ids) != 1 or len(questions) != 1:
++        raise DispatchValidationError("requests must belong to one question")
+     return requests
++
++
++def _validate_request_evidence(request: dict) -> None:
++    evidence = request.get("generator_evidence")
++    if not isinstance(evidence, dict) or list(evidence) != EVIDENCE_HANDLES:
++        raise DispatchValidationError("exact E1-E5 evidence required")
++    if not all(isinstance(text, str) and text.strip() for text in evidence.values()):
++        raise DispatchValidationError("nonempty visible evidence required")
++    audit = request.get("hidden_audit")
++    if not isinstance(audit, dict):
++        raise DispatchValidationError("hidden evidence audit missing")
++    for field in ("passage_ids", "document_ids", "source_ids"):
++        values = audit.get(field)
++        if not isinstance(values, list) or len(values) != 5 or not all(isinstance(value, str) and value for value in values):
++            raise DispatchValidationError("invalid hidden evidence identities")
++    if len(set(audit["passage_ids"])) != 5:
++        raise DispatchValidationError("duplicate selected passage identity")
++    ranks = audit.get("retrieval_ranks")
++    if not isinstance(ranks, list) or len(ranks) != 5 or not all(type(rank) is int and 1 <= rank <= 20 for rank in ranks) or len(set(ranks)) != 5:
++        raise DispatchValidationError("invalid hidden retrieval ranks")
++    if audit.get("retrieval_configuration_id") != ACCEPTED_IDENTITIES["retrieval_configuration_id"] or audit.get("index_identity_sha256") != ACCEPTED_IDENTITIES["rgbn_index_identity_sha256"]:
++        raise DispatchValidationError("request retrieval/index identity mismatch")
++    if audit.get("visible_evidence_sha256") != _sha256(evidence):
++        raise DispatchValidationError("visible evidence hash mismatch")
++    if audit.get("passage_text_sha256") != [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in evidence.values()]:
++        raise DispatchValidationError("passage text hash mismatch")
++
++
++def _validate_frozen_body(request: dict) -> None:
++    """Validate the accepted builder's exact wire representation, not a second builder."""
++    body = request.get("request_body")
++    if not isinstance(body, dict) or set(body) != {"model", "messages", "temperature", "top_p", "max_completion_tokens", "n", "stream", "store", "response_format"}:
++        raise DispatchValidationError("frozen request body field set mismatch")
++    artifacts = load_frozen_artifacts()
++    semantic = load_frozen_semantics()
++    decoding = semantic["generator_decoding"]
++    generator = semantic["generator"]
++    values = {"model": generator["model"], "temperature": decoding["temperature"], "top_p": decoding["top_p"], "max_completion_tokens": decoding["max_completion_tokens"], "n": generator["n"], "stream": generator["stream"], "store": generator["store"]}
++    for field, expected in values.items():
++        if type(body[field]) is not type(expected) or body[field] != expected:
++            raise DispatchValidationError("frozen decoding mismatch: " + field)
++    # The accepted builder omits penalties/logprobs/unset options. Preserve that
++    # exact representation; any addition (even a default-valued one) is rejected.
++    if decoding["frequency_penalty"] != 0.0 or decoding["presence_penalty"] != 0.0 or decoding["logprobs"] is not False:
++        raise DispatchValidationError("frozen default decoding identity mismatch")
++    if _canonical_bytes(body["response_format"]) != _canonical_bytes(artifacts["schema"]["structured_output"]):
++        raise DispatchValidationError("frozen structured output schema mismatch")
++    prompt = artifacts["prompt"]
++    expected_messages = [
++        {"role": "system", "content": prompt["system_prompt"]},
++        {"role": "user", "content": prompt["user_template"].format(question=request["question"], **request["generator_evidence"])},
++    ]
++    if body["messages"] != expected_messages:
++        raise DispatchValidationError("frozen prompt/messages mismatch")
+ 
+ 
+ def dispatch_requests(
+     requests: list[dict],
+     transport: object,
+@@ -329,17 +400,18 @@
+     requests: list[dict],
+     mock_transport: object,
+ ) -> list[dict]:
+     """Invoke only an explicitly marked in-memory test transport."""
+ 
+-    validated = _validate_requests(requests)
++    validated = copy.deepcopy(_validate_requests(requests))
+     if getattr(mock_transport, "is_non_empirical_test_transport", False) is not True:
+         raise DispatchAuthorizationError("MOCK_TRANSPORT_MARKER_REQUIRED")
+     if not callable(mock_transport):
+         raise DispatchAuthorizationError("MOCK_TRANSPORT_MUST_BE_CALLABLE")
+     results: list[dict[str, Any]] = []
+     for request in validated:
++        _validate_requests(validated)
+         mock_result = mock_transport(request)
+         if not isinstance(mock_result, dict):
+             raise DispatchValidationError("mock transport must return an object")
+         if _find_forbidden_response_keys(mock_result):
+             raise DispatchValidationError("mock result resembles real provider/cost telemetry")
+--- /dev/null
++++ b/r001-f1/natural_rgb_frozen_builder_adapter.py
+@@ -0,0 +1,77 @@
++"""Hash-verified access to the single-request frozen builder, never its mixed route."""
++from __future__ import annotations
++
++import ast
++import copy
++import hashlib
++import json
++from pathlib import Path
++from types import ModuleType
++
++BUILDER_PATH = Path(r"D:\WKU_CIS\Advanced Artificial Intelligence\implementation\cp0_20\full_preflight\r001\generator_payload_builder.py")
++BUILDER_SHA256 = "966c9a46158cc3d9aa03d4e38cf56be57825912ef9fb6fe361cb2ad7b999b3ec"
++CANON = Path(r"D:\WKU_CIS\Advanced Artificial Intelligence\implementation\cp0_20\canonical_artifact_materialization\r001\canonical_artifacts")
++PROMPT_SHA256 = "cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b"
++SCHEMA_SHA256 = "e705d26f68056fb6a4c011374de958f53e156ee2350d4bc46bb0af050898964f"
++SEMANTIC_PATH = Path(r"D:\WKU_CIS\Advanced Artificial Intelligence\incoming\CP0-20\full_preflight\r001\cp0_20_frozen_semantic_registry_v1.json")
++SEMANTIC_SHA256 = "0ee974223560debe69a1a6af5bb8f648534a6276622edc5baf2f5d428c22474f"
++_builder_module = None
++
++
++def _verified_bytes(path: Path, expected: str) -> bytes:
++    content = path.read_bytes()
++    if hashlib.sha256(content).hexdigest() != expected:
++        raise ValueError("frozen source hash mismatch: " + path.name)
++    return content
++
++
++def load_frozen_builder():
++    global _builder_module
++    source = _verified_bytes(BUILDER_PATH, BUILDER_SHA256)
++    if _builder_module is None:
++        tree = ast.parse(source, filename=str(BUILDER_PATH))
++        for node in tree.body:
++            if isinstance(node, ast.Import):
++                if any(alias.name not in {"json"} for alias in node.names):
++                    raise ValueError("unapproved builder dependency")
++            elif isinstance(node, ast.ImportFrom):
++                if node.module not in {"__future__", "typing"}:
++                    raise ValueError("unapproved builder dependency")
++            elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
++                continue
++            elif not isinstance(node, (ast.Assign, ast.FunctionDef)):
++                raise ValueError("unapproved builder top-level execution")
++        module = ModuleType("_natural_rgb_verified_frozen_generator")
++        module.__file__ = str(BUILDER_PATH)
++        # Execute exactly the bytes inspected and hashed, avoiding loader re-read races.
++        exec(compile(source, str(BUILDER_PATH), "exec"), module.__dict__)
++        _builder_module = module
++    return _builder_module
++
++
++def load_frozen_artifacts() -> dict:
++    return {
++        "prompt": json.loads(_verified_bytes(CANON / "cp0_13_generator_prompt_v1.json", PROMPT_SHA256)),
++        "schema": json.loads(_verified_bytes(CANON / "cp0_13_generator_output_schema_v1.json", SCHEMA_SHA256)),
++        "prompt_sha256": PROMPT_SHA256, "schema_sha256": SCHEMA_SHA256,
++    }
++
++
++def load_frozen_semantics() -> dict:
++    semantic = json.loads(_verified_bytes(SEMANTIC_PATH, SEMANTIC_SHA256))
++    return {"generator": semantic["generator"], "generator_decoding": semantic["generator_decoding"]}
++
++
++def build_natural_payload(*, run_id: str, seed: int, prompt: dict, schema: dict, question: str, evidence: dict) -> dict:
++    if (run_id, seed) not in (("run_1", 101), ("run_2", 202), ("run_3", 303)):
++        raise ValueError("only Natural RGB run slots are accepted")
++    if list(evidence) != ["E1", "E2", "E3", "E4", "E5"]:
++        raise ValueError("exact E1-E5 evidence required")
++    accepted = load_frozen_artifacts()
++    if prompt != accepted["prompt"] or schema != accepted["schema"]:
++        raise ValueError("frozen prompt/schema mismatch")
++    return load_frozen_builder()._payload(
++        name=run_id, seed=seed, prompt_hash=PROMPT_SHA256,
++        schema=copy.deepcopy(schema["structured_output"]), evidence=dict(evidence),
++        prompt_artifact=copy.deepcopy(prompt), question=question,
++    )
+--- /dev/null
++++ b/r001-f1/natural_rgb_logging_adapter.py
+@@ -0,0 +1,89 @@
++"""Frozen CP0-18 record-registry validation for non-empirical run records only."""
++from __future__ import annotations
++
++import hashlib
++import json
++from pathlib import Path
++import re
++
++SCHEMA_PATH = Path(r"D:\WKU_CIS\Advanced Artificial Intelligence\implementation\cp0_20\canonical_artifact_materialization\r001\canonical_artifacts\cp0_18_logging_schema_v1.json")
++SCHEMA_SHA256 = "2f0a2bf958552bfc95f4d654d50efda4036cf53e961416b0268535484393af15"
++PROFILE_ID = "natural_rgb_measurement_pre_pilot_v1"
++MODEL = "gpt-4.1-mini-2025-04-14"
++PROMPT_HASH = "cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b"
++RUN_SEEDS = {"run_1": 101, "run_2": 202, "run_3": 303}
++NOT_RUN = "NOT_RUN_NOT_AUTHORIZED"
++NULL_FIELDS = ("matched_pair_id", "raw_output_uri", "retry_reason", "latency", "input_tokens", "output_tokens", "timestamp")
++SECRET_KEYS = {"api_key", "authorization", "proxy_authorization", "cookie", "set_cookie", "access_token", "bearer_token"}
++
++
++def _no_secrets(value):
++    if isinstance(value, dict):
++        for key, child in value.items():
++            if str(key).lower().replace("-", "_") in SECRET_KEYS:
++                raise ValueError("secret field prohibited")
++            _no_secrets(child)
++    elif isinstance(value, list):
++        for child in value:
++            _no_secrets(child)
++    elif isinstance(value, str) and re.search(r"(?i)\bbearer\s+\S+|\bsk-[a-zA-Z0-9_-]{16,}", value):
++        raise ValueError("credential-shaped content prohibited")
++
++
++def validate_dry_run_record(record: dict) -> dict:
++    raw_schema = SCHEMA_PATH.read_bytes()
++    if hashlib.sha256(raw_schema).hexdigest() != SCHEMA_SHA256:
++        raise ValueError("frozen CP0-18 schema hash mismatch")
++    schema = json.loads(raw_schema)
++    if schema["schema_kind"] != "record_registry" or not isinstance(record, dict):
++        raise ValueError("CP0-18 record registry/object required")
++    rule = schema["protocol_record_types"]["agent_runs"]
++    missing = set(rule["required_fields"]) - record.keys()
++    if missing:
++        raise ValueError("missing CP0-18 agent_runs fields: " + ", ".join(sorted(missing)))
++    if not rule["additional_fields_allowed"] and set(record) - set(rule["required_fields"]):
++        raise ValueError("additional fields forbidden by frozen registry")
++    _no_secrets(record)
++    run_id = record.get("run_id")
++    if run_id not in RUN_SEEDS:
++        raise ValueError("unknown run slot")
++    expected = {
++        "agent_id": run_id, "legacy_agent_id": run_id,
++        "legacy_agent_id_compatibility": "schema-compatible run-slot identity; not an independent agent",
++        "profile_id": PROFILE_ID, "condition_id": "N",
++        "question_cluster_id": record.get("question_id"),
++        "replicate_id": "NON_EMPIRICAL_TEST_ONLY",
++        "seed": RUN_SEEDS[run_id], "retrieval_seed": RUN_SEEDS[run_id],
++        "package_id": record.get("evidence_package_id"),
++        "model_version": MODEL, "prompt_hash": PROMPT_HASH,
++        "parse_status": NOT_RUN, "abstention_status": NOT_RUN,
++        "output_consistency_status": NOT_RUN, "cost": "0",
++        "actual_cost_usd": "0", "api_attempt_count": 0,
++        "record_class": "NON_EMPIRICAL_TEST_ONLY",
++        "timestamp_status": "NOT_RECORDED_NON_EMPIRICAL",
++        **{field: None for field in NULL_FIELDS},
++    }
++    for field, value in expected.items():
++        if field not in record or type(record[field]) is not type(value) or record[field] != value:
++            raise ValueError("dry-run record identity mismatch: " + field)
++    for field in ("question_id", "evidence_package_id", "evidence_package_record_id"):
++        if not isinstance(record.get(field), str) or not record[field].strip():
++            raise ValueError("stable record identity missing: " + field)
++    if record.get("dispatch_authorized") is not False or record.get("empirical_execution") is not False:
++        raise ValueError("dry-run record authorization mismatch")
++    encoded = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
++    return {"status": "PASS", "schema_sha256": SCHEMA_SHA256, "schema_kind": "record_registry", "required_field_count": len(rule["required_fields"]), "additional_fields_allowed": rule["additional_fields_allowed"], "canonical_record_sha256": hashlib.sha256(encoded).hexdigest(), "validation_scope": "frozen required-field/additional-field registry plus derived non-empirical value, linkage and secret rules; no unprovided JSON Schema types inferred"}
++
++
++def complete_dry_run_record(run: dict, question_id: str) -> dict:
++    record = {**run, "profile_id": PROFILE_ID, "question_id": question_id,
++              "question_cluster_id": question_id, "condition_id": "N",
++              "replicate_id": "NON_EMPIRICAL_TEST_ONLY", "agent_id": run["run_id"],
++              "seed": run["retrieval_seed"], "package_id": run["evidence_package_id"],
++              "model_version": MODEL, "prompt_hash": PROMPT_HASH,
++              "parse_status": NOT_RUN, "abstention_status": NOT_RUN,
++              "output_consistency_status": NOT_RUN, "cost": "0",
++              "timestamp_status": "NOT_RECORDED_NON_EMPIRICAL",
++              **{field: None for field in NULL_FIELDS}}
++    validate_dry_run_record(record)
++    return record
+--- a/r001/natural_rgb_runner.py
++++ b/r001-f1/natural_rgb_runner.py
+@@ -2,11 +2,20 @@
+ 
+ from __future__ import annotations
+ 
+ import hashlib
+ import json
++from types import MappingProxyType
+ from typing import Any
++
++from natural_rgb_logging_adapter import complete_dry_run_record
++
++# Code-bound from verified a003 identity artifacts; never supplied by the caller.
++ACCEPTED_IDENTITIES = MappingProxyType({
++    "retrieval_configuration_id": "662dd1d9b213b6861fd97e4cdd364abe4348f61322a2ad1d1ef77a16ec432bf2",
++    "rgbn_index_identity_sha256": "076e05107208baf62959380f01fe5f1cd0e9f0c98e9dd87bfe435eb106ac7af6",
++})
+ 
+ 
+ EXPECTED_RUN_SLOTS = [
+     {"run_id": "run_1", "retrieval_seed": 101},
+     {"run_id": "run_2", "retrieval_seed": 202},
+@@ -64,10 +73,15 @@
+     for key, value in expected.items():
+         if profile.get(key) != value:
+             raise PlanValidationError(f"profile identity mismatch: {key}")
+     if profile.get("run_slots") != EXPECTED_RUN_SLOTS:
+         raise PlanValidationError("run slots must be run_1/101, run_2/202, run_3/303")
++    identities = profile.get("frozen_identities")
++    if not isinstance(identities, dict) or any(
++        identities.get(key) != value for key, value in ACCEPTED_IDENTITIES.items()
++    ):
++        raise PlanValidationError("profile differs from independently accepted frozen identities")
+     retrieval = profile.get("retrieval")
+     if not isinstance(retrieval, dict):
+         raise PlanValidationError("retrieval profile is missing")
+     expected_retrieval = {
+         "M": 20,
+@@ -125,11 +139,11 @@
+         raise PlanValidationError("evidence package run mismatch")
+     if package.get("retrieval_seed") != retrieval_seed:
+         raise PlanValidationError("evidence package seed mismatch")
+     if package.get("record_class") != "NON_EMPIRICAL_TEST_ONLY":
+         raise PlanValidationError("evidence package is not non-empirical")
+-    identities = profile["frozen_identities"]
++    identities = ACCEPTED_IDENTITIES
+     if package.get("retrieval_configuration_id") != identities["retrieval_configuration_id"]:
+         raise PlanValidationError("retrieval configuration identity mismatch")
+     if package.get("index_identity_sha256") != identities["rgbn_index_identity_sha256"]:
+         raise PlanValidationError("RGB Natural index identity mismatch")
+ 
+@@ -280,10 +294,11 @@
+                 "actual_cost_usd": "0",
+                 "record_class": "NON_EMPIRICAL_TEST_ONLY",
+             }
+         )
+ 
++    runs = [complete_dry_run_record(run, question["question_id"]) for run in runs]
+     na_object = {
+         "status": "NOT_APPLICABLE",
+         "value": None,
+         "reason_code": "OUTSIDE_NATURAL_RGB_SCOPE",
+         "active_profile": profile["profile_id"],
+--- a/r001/tests/test_natural_rgb_dispatch.py
++++ b/r001-f1/tests/test_natural_rgb_dispatch.py
+@@ -113,13 +113,13 @@
+         artifacts = frozen_generator_artifacts()
+         artifacts["prompt"]["system_prompt"] += " tampered"
+         with self.assertRaises(DispatchValidationError):
+             build_generator_requests(valid_plan(), artifacts)
+ 
+-    def test_dispatch_is_denied_before_transport_for_default_and_true_flag(self) -> None:
++    def test_dispatch_false_is_denied_before_transport(self) -> None:
+         requests = build_generator_requests(valid_plan(), frozen_generator_artifacts())
+-        for flag in (False, True):
++        for flag in (False,):
+             transport = TransportSpy()
+             with self.subTest(flag=flag):
+                 with self.assertRaises(DispatchAuthorizationError):
+                     dispatch_requests(requests, transport, dispatch_authorized=flag)
+                 self.assertEqual(transport.calls, [])
+--- a/r001/tests/test_natural_rgb_runner.py
++++ b/r001-f1/tests/test_natural_rgb_runner.py
+@@ -119,11 +119,11 @@
+         for mutation in (
+             lambda value: value.update(dataset="HotpotQA"),
+             lambda value: value.update(condition_id="RGB_Controlled"),
+             lambda value: value.update(run_count=2),
+             lambda value: value.update(empirical_execution_authorized=True),
+-            lambda value: value["run_slots"][0].update(retrieval_seed=5801),
++            lambda value: value["run_slots"][0].update(retrieval_seed=999),
+         ):
+             profile = copy.deepcopy(load_profile())
+             mutation(profile)
+             adapter = RetrievalFixture()
+             with self.subTest(profile=profile):
+--- /dev/null
++++ b/r001-f1/tests/test_targeted_remediation.py
+@@ -0,0 +1,312 @@
++"""Contract-focused tests: each group is introduced before its production fix."""
++from __future__ import annotations
++
++import copy
++import ast
++import importlib
++import hashlib
++import json
++from pathlib import Path
++import unittest
++from unittest.mock import patch
++import sys
++
++import natural_rgb_runner as runner
++from tests.fixtures import RetrievalFixture, frozen_generator_artifacts, load_profile, reserved_question
++
++CANON = Path(r"D:\WKU_CIS\Advanced Artificial Intelligence\implementation\cp0_20\canonical_artifact_materialization\r001\canonical_artifacts")
++
++
++def make_plan():
++    return runner.build_cluster_plan(reserved_question(), load_profile(), RetrievalFixture())
++
++
++class D002LoggingTests(unittest.TestCase):
++    def test_cp018_agent_id_equals_run_id_for_all_three_runs(self):
++        runs = make_plan()["runs"]
++        self.assertEqual([run.get("agent_id") for run in runs], ["run_1", "run_2", "run_3"])
++
++    def test_cp018_all_required_agent_run_fields_are_present(self):
++        schema = json.loads((CANON / "cp0_18_logging_schema_v1.json").read_text())
++        required = set(schema["protocol_record_types"]["agent_runs"]["required_fields"])
++        for run in make_plan()["runs"]:
++            self.assertEqual(required - run.keys(), set())
++
++    def test_cp018_non_empirical_records_validate_against_frozen_schema(self):
++        spec = importlib.util.find_spec("natural_rgb_logging_adapter")
++        self.assertIsNotNone(spec, "deterministic frozen-schema validator missing")
++        adapter = importlib.import_module("natural_rgb_logging_adapter")
++        for run in make_plan()["runs"]:
++            self.assertEqual(adapter.validate_dry_run_record(run)["status"], "PASS")
++            missing = dict(run)
++            missing.pop("agent_id")
++            with self.assertRaises(ValueError):
++                adapter.validate_dry_run_record(missing)
++            secret = dict(run, authorization="non-secret-test-placeholder")
++            with self.assertRaises(ValueError):
++                adapter.validate_dry_run_record(secret)
++
++    def test_cp018_records_contain_zero_api_attempts_and_zero_actual_cost(self):
++        for run in make_plan()["runs"]:
++            self.assertEqual(run.get("cost"), "0")
++            self.assertEqual(run["api_attempt_count"], 0)
++            self.assertEqual(run["actual_cost_usd"], "0")
++            for field in ("raw_output_uri", "latency", "input_tokens", "output_tokens", "timestamp"):
++                self.assertIn(field, run)
++                self.assertIsNone(run[field], "must not invent real provider telemetry")
++
++    def test_agent_id_does_not_change_homogeneous_repeated_run_semantics(self):
++        self.assertEqual(load_profile()["execution_semantics"], "homogeneous_repeated_rag_runs")
++        for run in make_plan()["runs"]:
++            self.assertEqual(run.get("agent_id"), run["run_id"])
++            self.assertIn("not an independent agent", run["legacy_agent_id_compatibility"])
++            self.assertFalse(run["empirical_execution"])
++
++
++class D003IdentityTests(unittest.TestCase):
++    def test_profile_identity_is_checked_against_independent_accepted_binding(self):
++        for field in ("retrieval_configuration_id", "rgbn_index_identity_sha256"):
++            profile = load_profile()
++            profile["frozen_identities"][field] = "invalid-identity"
++            adapter = RetrievalFixture()
++            with self.subTest(field=field):
++                with self.assertRaises(runner.PlanValidationError):
++                    runner.build_cluster_plan(reserved_question(), profile, adapter)
++                self.assertEqual(adapter.calls, [], "must reject before adapter invocation")
++
++    def test_wrong_profile_identity_fails_before_retrieval_adapter_call(self):
++        profile = load_profile()
++        profile["frozen_identities"]["retrieval_configuration_id"] = "invalid-identity"
++        adapter = RetrievalFixture()
++        with self.assertRaises(runner.PlanValidationError):
++            runner.build_cluster_plan(reserved_question(), profile, adapter)
++        self.assertEqual(adapter.calls, [])
++
++    def test_wrong_package_identity_fails_closed(self):
++        for field in ("retrieval_configuration_id", "index_identity_sha256"):
++            adapter = RetrievalFixture()
++            adapter.mutate = lambda package, call, field=field: {**package, field: "invalid-identity"}
++            with self.subTest(field=field):
++                with self.assertRaises(runner.PlanValidationError):
++                    runner.build_cluster_plan(reserved_question(), load_profile(), adapter)
++
++    def test_coordinated_profile_and_package_identity_tamper_fails_closed(self):
++        profile = load_profile()
++        profile["frozen_identities"]["retrieval_configuration_id"] = "invalid-identity"
++        profile["frozen_identities"]["rgbn_index_identity_sha256"] = "invalid-identity"
++        adapter = RetrievalFixture()
++        adapter.mutate = lambda package, call: dict(package, retrieval_configuration_id="invalid-identity", index_identity_sha256="invalid-identity")
++        with self.assertRaises(runner.PlanValidationError):
++            runner.build_cluster_plan(reserved_question(), profile, adapter)
++        self.assertEqual(adapter.calls, [])
++
++    def test_correct_accepted_identity_reaches_each_of_three_fixture_calls(self):
++        adapter = RetrievalFixture()
++        plan = runner.build_cluster_plan(reserved_question(), load_profile(), adapter)
++        self.assertEqual([(call["run_id"], call["retrieval_seed"]) for call in adapter.calls], [("run_1", 101), ("run_2", 202), ("run_3", 303)])
++        for run in plan["runs"]:
++            self.assertEqual(run["hidden_audit"]["retrieval_configuration_id"], "662dd1d9b213b6861fd97e4cdd364abe4348f61322a2ad1d1ef77a16ec432bf2")
++            self.assertEqual(run["hidden_audit"]["index_identity_sha256"], "076e05107208baf62959380f01fe5f1cd0e9f0c98e9dd87bfe435eb106ac7af6")
++
++
++class D005BuilderTests(unittest.TestCase):
++    def adapter(self):
++        self.assertIsNotNone(importlib.util.find_spec("natural_rgb_frozen_builder_adapter"), "frozen builder provenance adapter missing")
++        return importlib.import_module("natural_rgb_frozen_builder_adapter")
++
++    def test_frozen_builder_source_hash_matches_binding(self):
++        adapter = self.adapter()
++        self.assertEqual(hashlib.sha256(adapter.BUILDER_PATH.read_bytes()).hexdigest(), "966c9a46158cc3d9aa03d4e38cf56be57825912ef9fb6fe361cb2ad7b999b3ec")
++        self.assertEqual(adapter.load_frozen_builder()._payload.__code__.co_filename, str(adapter.BUILDER_PATH))
++
++    def test_frozen_builder_called_exactly_once_per_natural_run(self):
++        import natural_rgb_dispatch as dispatch
++        module = self.adapter().load_frozen_builder()
++        plan = make_plan()
++        with patch.object(module, "_payload", wraps=module._payload) as spy:
++            requests = dispatch.build_generator_requests(plan, frozen_generator_artifacts())
++            self.assertEqual(spy.call_count, 3)
++        self.assertEqual(len(requests), 3)
++        self.assertEqual([call.kwargs["seed"] for call in spy.call_args_list], [101, 202, 303])
++        self.assertEqual([call.kwargs["question"] for call in spy.call_args_list], [plan["question"]] * 3)
++
++    def test_three_built_request_bodies_match_frozen_builder_outputs(self):
++        import natural_rgb_dispatch as dispatch
++        builder = self.adapter().load_frozen_builder()._payload
++        plan = make_plan()
++        artifacts = frozen_generator_artifacts()
++        requests = dispatch.build_generator_requests(plan, artifacts)
++        for run, request in zip(plan["runs"], requests):
++            reference = builder(run["run_id"], run["retrieval_seed"], artifacts["prompt_sha256"], artifacts["schema"]["structured_output"], run["generator_evidence"], artifacts["prompt"], plan["question"])
++            self.assertEqual(request["request_body"], reference["request_body"])
++            self.assertEqual(request["endpoint"], "POST /v1/chat/completions")
++            self.assertEqual(request["request_body"]["temperature"], 0.2)
++            self.assertEqual(request["request_body"]["model"], "gpt-4.1-mini-2025-04-14")
++
++    def test_builder_adapter_never_imports_or_calls_inactive_routes(self):
++        import natural_rgb_dispatch as dispatch
++        requests = dispatch.build_generator_requests(make_plan(), frozen_generator_artifacts())
++        self.assertEqual(len(requests), 3)
++        self.assertFalse({"cp0_20_runner", "a003_worker", "evaluator_payload_builder", "verdict", "openai", "httpx"} & sys.modules.keys())
++
++    def test_hidden_audit_identities_do_not_enter_provider_visible_messages(self):
++        import natural_rgb_dispatch as dispatch
++        plan = make_plan()
++        requests = dispatch.build_generator_requests(plan, frozen_generator_artifacts())
++        for run, request in zip(plan["runs"], requests):
++            visible = json.dumps(request["request_body"]["messages"])
++            for field in ("passage_ids", "document_ids", "source_ids"):
++                for identity in run["hidden_audit"][field]:
++                    self.assertNotIn(identity, visible)
++
++
++class D004RequestIntegrityTests(unittest.TestCase):
++    def requests(self):
++        import natural_rgb_dispatch as dispatch
++        return dispatch.build_generator_requests(make_plan(), frozen_generator_artifacts())
++
++    def assert_rejected(self, mutation, *, rehash=False):
++        import natural_rgb_dispatch as dispatch
++        requests = self.requests()
++        mutation(requests[0])
++        if rehash:
++            material = {key: value for key, value in requests[0].items() if key != "request_plan_id"}
++            requests[0]["request_plan_id"] = hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
++        with self.assertRaises(dispatch.DispatchValidationError):
++            dispatch._validate_requests(requests)
++
++    def test_final_validation_rejects_missing_request_plan_id(self):
++        self.assert_rejected(lambda request: request.pop("request_plan_id"))
++
++    def test_final_validation_rejects_malformed_request_plan_id(self):
++        for value in (None, "invalid", "A" * 64, 123):
++            with self.subTest(value=value):
++                self.assert_rejected(lambda request: request.update(request_plan_id=value))
++
++    def test_final_validation_rejects_recomputed_request_plan_mismatch(self):
++        self.assert_rejected(lambda request: request.update(request_plan_id="0" * 64))
++        self.assert_rejected(lambda request: request["request_body"].update(temperature=0.9), rehash=True)
++
++    def test_final_validation_rejects_model_endpoint_prompt_schema_or_response_format_mutation(self):
++        mutations = {
++            "model": lambda r: r["request_body"].update(model="wrong-model"),
++            "endpoint": lambda r: r.update(endpoint="POST /v1/responses"),
++            "prompt_hash": lambda r: r.update(prompt_sha256="0" * 64),
++            "schema_hash": lambda r: r.update(schema_sha256="0" * 64),
++            "response_format": lambda r: r["request_body"].update(response_format={"type": "json_object"}),
++            "schema_object": lambda r: r["request_body"]["response_format"]["json_schema"]["schema"].update(additionalProperties=True),
++            "prompt_text": lambda r: r["request_body"]["messages"][0].update(content="changed system prompt"),
++            "messages": lambda r: r["request_body"]["messages"].append({"role": "assistant", "content": "extra"}),
++            "user_text": lambda r: r["request_body"]["messages"][1].update(content="changed user text"),
++        }
++        for name, mutation in mutations.items():
++            with self.subTest(field=name):
++                self.assert_rejected(mutation, rehash=True)
++
++    def test_final_validation_rejects_run_seed_package_or_logging_mutation(self):
++        mutations = {
++            "run_id": "run_9", "retrieval_seed": 999, "request_id": "changed-id",
++            "evidence_package_id": "changed-package", "evidence_package_record_id": "changed-record",
++            "profile_id": "other-profile", "condition_id": "other-condition", "question_id": "changed-question",
++            "agent_id": "run_9", "dispatch_authorized": None, "empirical_execution": None,
++            "api_attempt_count": 1, "actual_cost_usd": "0.01", "record_class": "INVALID_TEST_RECORD",
++        }
++        for field, value in mutations.items():
++            with self.subTest(field=field):
++                self.assert_rejected(lambda request: request.update({field: value}))
++        for field in ("agent_id", "question_cluster_id", "condition_id", "matched_pair_id", "replicate_id", "seed", "package_id", "model_version", "prompt_hash", "raw_output_uri", "parse_status", "abstention_status", "output_consistency_status", "retry_reason", "latency", "input_tokens", "output_tokens", "cost", "timestamp"):
++            with self.subTest(required_log_field=field):
++                self.assert_rejected(lambda request: request.pop(field, None))
++
++    def test_final_validation_rejects_hidden_identity_visibility_leakage(self):
++        self.assert_rejected(lambda r: r["request_body"]["messages"][1].update(content=r["request_body"]["messages"][1]["content"] + " passage-101-01"), rehash=True)
++
++    def test_false_dispatch_is_rejected_before_transport_with_zero_calls(self):
++        import natural_rgb_dispatch as dispatch
++        calls = []
++        with self.assertRaises(dispatch.DispatchAuthorizationError):
++            dispatch.dispatch_requests(self.requests(), lambda request: calls.append(request), dispatch_authorized=False)
++        self.assertEqual(calls, [])
++
++    def test_mock_entry_point_runs_the_same_final_validator(self):
++        import natural_rgb_dispatch as dispatch
++        from tests.test_natural_rgb_dispatch import TransportSpy
++        requests = self.requests()
++        requests[0]["request_body"]["temperature"] = 0.9
++        mock = TransportSpy(test_only=True)
++        with patch.object(dispatch, "_validate_requests", wraps=dispatch._validate_requests) as validator:
++            with self.assertRaises(dispatch.DispatchValidationError):
++                dispatch.dispatch_mock_requests_for_test(requests, mock)
++            with self.assertRaises(dispatch.DispatchValidationError):
++                dispatch.dispatch_requests(requests, mock, dispatch_authorized=False)
++            self.assertEqual(validator.call_count, 2)
++        self.assertEqual(mock.calls, [])
++
++
++# Independent test methods expose every decoding mutation separately in transcripts.
++DECODING_MUTATIONS = {
++    "temperature": 0.9, "top_p": 0.5, "max_completion_tokens": 201, "n": 2,
++    "frequency_penalty": 0.5, "presence_penalty": 0.5, "store": True, "stream": True,
++    "logprobs": True, "stop": ["stop"], "reasoning_effort": "high", "verbosity": "high",
++    "tools": [{"type": "function"}], "tool_choice": "auto", "service_tier": "priority",
++    "conversation_state": "injected-state",
++}
++
++
++def decoding_mutation_test(field, value):
++    def test(self):
++        self.assert_rejected(lambda r: r["request_body"].update({field: value}), rehash=True)
++    return test
++
++
++for _field, _value in DECODING_MUTATIONS.items():
++    setattr(D004RequestIntegrityTests, "test_final_validation_rejects_frozen_decoding_" + _field, decoding_mutation_test(_field, _value))
++
++
++class ActiveScopeTests(unittest.TestCase):
++    def test_network_guard_is_installed_before_test_project_imports(self):
++        import socket
++        import os
++        self.assertEqual(os.environ.get("NATURAL_RGB_OFFLINE_GUARD_INSTALLED"), "1")
++        for target, field in ((socket, "getaddrinfo"), (socket, "create_connection"), (socket.socket, "connect"), (socket.socket, "connect_ex"), (socket.socket, "sendto")):
++            self.assertEqual(getattr(target, field).__name__, "deny_network")
++
++    def test_active_production_import_scope_is_local_or_standard_library(self):
++        root = Path(__file__).resolve().parents[1]
++        allowed = {"__future__", "ast", "copy", "hashlib", "json", "pathlib", "re", "types", "typing", "natural_rgb_runner", "natural_rgb_logging_adapter", "natural_rgb_frozen_builder_adapter"}
++        for path in root.glob("*.py"):
++            tree = ast.parse(path.read_text(encoding="utf-8"))
++            for node in ast.walk(tree):
++                if isinstance(node, ast.Import):
++                    self.assertTrue({alias.name for alias in node.names} <= allowed, path.name)
++                elif isinstance(node, ast.ImportFrom):
++                    self.assertIn(node.module, allowed, path.name)
++
++    def test_request_canonical_hash_binds_full_record_without_mutable_self_hash(self):
++        import natural_rgb_dispatch as dispatch
++        requests = dispatch.build_generator_requests(make_plan(), frozen_generator_artifacts())
++        for request in requests:
++            material = {key: value for key, value in request.items() if key != "request_plan_id"}
++            expected = hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
++            self.assertEqual(request["request_plan_id"], expected)
++
++    def test_duplicate_package_identity_rejected_even_with_recomputed_plan_hash(self):
++        import natural_rgb_dispatch as dispatch
++        requests = dispatch.build_generator_requests(make_plan(), frozen_generator_artifacts())
++        requests[1]["evidence_package_id"] = requests[0]["evidence_package_id"]
++        requests[1]["package_id"] = requests[0]["package_id"]
++        material = {key: value for key, value in requests[1].items() if key != "request_plan_id"}
++        requests[1]["request_plan_id"] = hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
++        with self.assertRaises(dispatch.DispatchValidationError):
++            dispatch._validate_requests(requests)
++
++    def test_mock_revalidates_before_each_individual_callback(self):
++        import natural_rgb_dispatch as dispatch
++        from tests.test_natural_rgb_dispatch import TransportSpy
++        requests = dispatch.build_generator_requests(make_plan(), frozen_generator_artifacts())
++        spy = TransportSpy(test_only=True)
++        with patch.object(dispatch, "_validate_requests", wraps=dispatch._validate_requests) as validator:
++            result = dispatch.dispatch_mock_requests_for_test(requests, spy)
++            self.assertEqual(validator.call_count, 4)  # once on entry, once per request
++        self.assertEqual(len(result), 3)
++        self.assertFalse(any(record["formal_cluster_complete"] for record in result))

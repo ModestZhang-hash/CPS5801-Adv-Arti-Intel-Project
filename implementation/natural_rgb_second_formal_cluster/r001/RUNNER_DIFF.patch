@@ -1,0 +1,193 @@
+--- accepted_r003/resume.py
++++ second_r001/runner.py
+@@ -1,4 +1,4 @@
+-"""One locked RGB cluster continuation; no selection or retrieval entry point."""
++"""Execute only the independently locked second question; accepted r003 algorithms."""
+ from __future__ import annotations
+ import copy
+ import hashlib
+@@ -16,11 +16,11 @@
+ HERE = Path(__file__).resolve().parent
+ PROJECT = HERE.parents[2]
+ OLD = PROJECT / 'execution/natural_rgb_first_formal_cluster/r001'
+-EXEC = PROJECT / 'execution/natural_rgb_first_formal_cluster/r003'
+-OUT = PROJECT / 'output/natural_rgb_first_formal_cluster/r003'
++EXEC = PROJECT / 'execution/natural_rgb_second_formal_cluster/r001'
++OUT = PROJECT / 'output/natural_rgb_second_formal_cluster/r001'
+ R004 = PROJECT / 'implementation/cp0_02_03_a1/openrouter_provider_compatibility/r004/a1_20260903T105934Z_8d2c5a10/after'
+-sys.path.insert(0, str(HERE.parent/'r001'))
+-sys.path.insert(0, str(HERE.parent/'r002'))
++sys.path.insert(0, str(PROJECT/'implementation/natural_rgb_first_formal_cluster/r001'))
++sys.path.insert(0, str(PROJECT/'implementation/natural_rgb_first_formal_cluster/r002'))
+ sys.path.insert(0, str(R004))
+ import cluster_core as core
+ import production_adapters as adapters
+@@ -29,8 +29,10 @@
+ import openrouter_a1 as accepted
+ import run_a1 as accepted_run
+ 
+-CLUSTER = 'nrgc-efbd68cc56b9c9698d0cb30a'
+-QUESTION = 'rgb:en_refine:160'
++_qpath = EXEC/'QUESTION_RECORD_PUBLIC.json'
++_locked = json.loads(_qpath.read_text(encoding='utf-8')) if _qpath.exists() else {}
++CLUSTER = _locked.get('question_cluster_id', 'UNPREPARED')
++QUESTION = _locked.get('question_id', 'UNPREPARED')
+ LEDGER = OLD/'budget_events.jsonl'
+ MODELS = {'gpt-4.1-mini-2025-04-14':'openai/gpt-4.1-mini','gpt-4.1-2025-04-14':'openai/gpt-4.1'}
+ CANON = adapters.CANON
+@@ -205,7 +207,7 @@
+     handle.seek(0,2);handle.write(core.canonical_bytes(event)+b'\n');handle.flush();os.fsync(handle.fileno())
+ 
+ def ledger_event(event,amount,running,outstanding,**fields):
+-    result={'event':event,'event_type':event,'timestamp_utc':now(),'event_timestamp':now(), 'logical_scope_id':'natural_rgb_resume_r003',
++    result={'event':event,'event_type':event,'timestamp_utc':now(),'event_timestamp':now(), 'logical_scope_id':'natural_rgb_second_formal_r001',
+       'question_cluster_id_optional':CLUSTER,'price_table_sha256':digest(PRICE),'amount_usd':money(amount),
+       'proposed_or_settled_amount_usd':money(amount),'prior_cumulative_settled_usd':money(running),
+       'post_event_cumulative_settled_usd':money(running+amount if event=='ATTEMPT_SETTLED' else running),
+@@ -214,67 +216,10 @@
+     result['event_id']=core.canonical_sha256(result);result['budget_event_id']=result['event_id']
+     return result
+ 
+-def bind_sources():
+-    archive=PROJECT/'output/natural_rgb_first_formal_cluster/r001/Natural_Only_RGB_First_Formal_Cluster_r001_Return_To_Chat.zip'
+-    inherited=inspect_r001_return(archive,'817f4de955c2f18f2ea61d30d9e2cf39fc25e58ba221203fc4f728dd0b208151')
+-    if inherited['cluster_id']!=CLUSTER or inherited['question_id']!=QUESTION:raise ValueError('locked question drift')
+-    if inherited['selection_digest']!='00179b74f0daab681a8c2630534e45dfecb77f8b94e9add15fad03eb0f7df7c3':raise ValueError('selection drift')
+-    import zipfile
+-    with zipfile.ZipFile(archive) as z:
+-        names=['SELECTION_MANIFEST.json','QUESTION_RECORD_PUBLIC.json','restricted/REFERENCE_RECORD.json']+[f'evidence_packages/run_{i}.json' for i in range(1,4)]+[f'request_manifests/run_{i}.json' for i in range(1,4)]
+-        for name in names:
+-            member='generator/'+name if name.startswith('request_manifests/') else name
+-            if (OLD/name).read_bytes()!=z.read(member):raise ValueError('sealed file drift: '+name)
+-    paths=[archive,HERE/'RESUME_CONTRACT.md',PRICE,CANON/'cp0_19_budget_ledger_contract_v1.json',adapters.FROZEN_ADAPTER]
+-    paths += list((HERE.parent/'r001').glob('*.py')) + list((HERE.parent/'r002').glob('*.py'))
+-    paths += list(R004.glob('*.py'))+list((R004/'_frozen_inputs').glob('*.json'))
+-    paths += [p for p in CANON.glob('*.json') if p.name.startswith(('cp0_13','cp0_14','cp0_16','cp0_18'))]
+-    paths += [p for rev in ('r001','r002') for p in (PROJECT/'execution/natural_rgb_first_formal_cluster'/rev).rglob('*') if p.is_file() and p!=LEDGER]
+-    paths += [PROJECT/'docs/CP0-02_03-A1_r004_Acceptance_Position_Statement_20260904.md']
+-    original=Path('D:/download/Natural_Only_RGB_Pilot_Launch_First_Formal_Question_Cluster_Codex_Execution_Contract_r001_20260827.md')
+-    if digest(original)!='d022997516b5aa2578d3a45d893f5431519e78366dbf6592c1cf6d026f194454':raise ValueError('original contract drift')
+-    paths.append(original)
+-    # Existing source binding is reused, restricted to consumed source identities.
+-    prior=read(OLD/'SOURCE_BINDING.json')
+-    expected={str(Path(x['path']).resolve()):x['sha256'] for x in prior['files']}
+-    for p in paths:
+-        if str(p.resolve()) in expected and digest(p)!=expected[str(p.resolve())]:raise ValueError('frozen source drift: '+str(p))
+-    packages=[read(OLD/f'evidence_packages/run_{i}.json') for i in range(1,4)]
+-    if len({p['package_id'] for p in packages})!=3 or len({p['package_record_id'] for p in packages})!=3:raise ValueError('package identities duplicated')
+-    question=read(OLD/'QUESTION_RECORD_PUBLIC.json')
+-    for i,p in enumerate(packages):
+-        if p['question_id']!=QUESTION:raise ValueError('package question mismatch')
+-        checked=core.validate_evidence_package(p)
+-        built=adapters.build_generator_body(p['run_id'],p['retrieval_seed'],question['question_text'],checked['visible_evidence'])
+-        if built!=read(OLD/f'request_manifests/run_{i+1}.json')['request_body']:raise ValueError('frozen builder mismatch')
+-    return inherited,packages,[{'path':str(p),'sha256':digest(p),'bytes':p.stat().st_size} for p in sorted(set(paths))]
+-
+ def evaluator_wire(role,**fields):
+     core.build_evaluator_input(role,**fields)
+     if role=='evidence_support': fields={'question':fields['question'],'agent_answer':fields['answer'],**fields['evidence']}
+     return map_body(adapters.build_evaluator_body(role,**fields))
+-
+-def prepare():
+-    if EXEC.exists() or OUT.exists():raise ValueError('namespace collision; use existing checkpoint without reinitialization')
+-    inherited,packages,binding=bind_sources()
+-    store=AppendOnlyStore(EXEC)
+-    store.write_json('SOURCE_BINDING.json',{'files':binding,'inherited':inherited})
+-    for name in ['SELECTION_MANIFEST.json','QUESTION_RECORD_PUBLIC.json','restricted/REFERENCE_RECORD.json']+[f'evidence_packages/run_{i}.json' for i in range(1,4)]:store.write_json(name,read(OLD/name))
+-    q=read(OLD/'QUESTION_RECORD_PUBLIC.json')['question_text']
+-    generators=[map_body(read(OLD/f'request_manifests/run_{i}.json')['request_body']) for i in range(1,4)]
+-    supports=[evaluator_wire('evidence_support',question=q,answer='',evidence=core.validate_evidence_package(p)['visible_evidence']) for p in packages]
+-    eq=[evaluator_wire('answer_equivalence',answer_a_raw='',answer_a_normalized='',answer_b_raw='',answer_b_normalized='') for _ in range(3)]
+-    plan=budget_plan(generators,supports,eq)
+-    core.whole_cluster_admission(Decimal(0),Decimal(0),Decimal(plan['reservation_usd']))
+-    auth={'cluster_id':CLUSTER,'question_id':QUESTION,'revision':'r003','contract_sha256':digest(HERE/'RESUME_CONTRACT.md'),'models':MODELS,'provider_base_url':accepted.OPENROUTER_BASE_URL,'routing':accepted.ROUTING,'sdk_max_retries':0,'attempt_limit_per_call':2,'cluster_attempt_limit':18,'authority':'owner 2026-09-04 explicit resume authorization','historical_canonical_fields_fully_verified':False,'retrieval_repeated':False,'selection_repeated':False}
+-    auth['authorization_id']=core.canonical_sha256(auth)
+-    store.write_json('AUTHORIZATION_RECEIPT.json',auth)
+-    plan['reservation_id']='res-r003-'+core.canonical_sha256(plan)[:24]
+-    store.write_json('CALL_PLAN.json',plan)
+-    store.write_json('PREPARED_GENERATOR_WIRES.json',generators)
+-    store.write_json('CREDENTIAL_GATE.json',{'credential_name':'OPENROUTER_API_KEY','present':bool(os.environ.get('OPENROUTER_API_KEY')),'value_persisted':False})
+-    store.append_jsonl('CLUSTER_STATE_TRANSITIONS.jsonL',{'state':'LOCKED_CLUSTER_RESUME_PREPARED','cluster_id':CLUSTER,'timestamp_utc':now(),'provider_attempt_count':0})
+-    print(json.dumps({'prepared':True,'question_id':QUESTION,'source_count':len(binding),'reservation_usd':plan['reservation_usd']}))
+ 
+ def catalog_check(store):
+     catalog=bridge_exchange('catalog',{'kind':'catalog'}) if (EXEC/'USE_FILE_TRANSPORT.json').exists() else accepted_run.http_json(accepted.OPENROUTER_BASE_URL+'/models')
+@@ -287,6 +232,8 @@
+     store.write_json('CURRENT_PROVIDER_CATALOG.json',{'timestamp_utc':now(),'source':accepted.OPENROUTER_BASE_URL+'/models','models':selected,'identity':identity,'frozen_rates_match':True})
+ 
+ def execute():
++    from second import validate_execution_binding
++    validate_execution_binding()
+     store=AppendOnlyStore(EXEC)
+     if (EXEC/'EXECUTION_STATUS.json').exists():raise ValueError('already terminal; do not execute again')
+     if (EXEC/'attempt_events.jsonl').exists() or (EXEC/'BUDGET_ADMISSION.json').exists():raise ValueError('existing dispatch checkpoint requires explicit recovery; never repeat blindly')
+@@ -388,11 +335,11 @@
+     store.write_json('COST_RECONCILIATION.json',{'provider_attempt_count':len(attempts),'logical_call_count':len({a['logical_call_id'] for a in attempts}),'successful_logical_call_count':len(outputs),'opening_cumulative_usd':money(opening),'charged_cost_usd':money(running-opening),'closing_cumulative_usd':money(running),'all_billing_confirmed':all(a['billing_status']=='CONFIRMED_BILLED' for a in attempts),'input_tokens':sum((a['usage'] or {}).get('prompt_tokens',0) for a in attempts),'output_tokens':sum((a['usage'] or {}).get('completion_tokens',0) for a in attempts),'released_usd':money(max(Decimal(0),remaining)),'unlogged_provider_attempt_count':0,'attempt_cost_event_ledger_counts_match':len(attempts)==sum(e['event']=='ATTEMPT_SETTLED' for e in ledger_records)})
+     review=read(EXEC/'MANUAL_REVIEW_ROUTE.json') if (EXEC/'MANUAL_REVIEW_ROUTE.json').exists() else None
+     status='INCOMPLETE_EMPIRICAL_CLUSTER_VALIDITY_FAILURE' if failure else 'COMPLETE_EXECUTION_MANUAL_REVIEW_REQUIRED' if review['manual_review_required'] else 'COMPLETE_AUTOMATIC_LABELS'
+-    store.write_json('EXECUTION_STATUS.json',{'terminal_status':status,'question_id':QUESTION,'cluster_id':CLUSTER,'question_selection_count':1,'new_selection_count':0,'retrieval_repeated':False,'empirical_question_cluster_count':0 if failure else 1,'formal_cluster_execution_complete':not failure,'formal_cluster_label_complete':status=='COMPLETE_AUTOMATIC_LABELS','cost_settlement_complete':True,'provider_attempt_count':len(attempts),'inactive_routes_executed':False,'second_question_executed':False})
++    store.write_json('EXECUTION_STATUS.json',{'terminal_status':status,'question_id':QUESTION,'cluster_id':CLUSTER,'question_selection_count':1,'new_selection_count':1,'retrieval_repeated':False,'empirical_question_cluster_count':0 if failure else 1,'formal_cluster_execution_complete':not failure,'formal_cluster_label_complete':status=='COMPLETE_AUTOMATIC_LABELS','cost_settlement_complete':True,'provider_attempt_count':len(attempts),'inactive_routes_executed':False,'second_question_executed':True,'third_question_executed':False,'fresh_retrieval_package_count':3})
+     if not failure: export_cp018(store,attempts)
+     store.append_jsonl('CLUSTER_STATE_TRANSITIONS.jsonL',{'state':status,'timestamp_utc':now(),'cluster_id':CLUSTER})
++    if (EXEC/'USE_FILE_TRANSPORT.json').exists():store.write_json('TRANSPORT_STOP.json',{'stop':True,'timestamp_utc':now()})
+     seal()
+-    if (EXEC/'USE_FILE_TRANSPORT.json').exists():store.write_json('TRANSPORT_STOP.json',{'stop':True,'timestamp_utc':now()})
+ 
+ def analyze(store,gens,supports,relations,packages):
+     answers=[g['final_answer'] for g in gens]
+@@ -416,11 +363,11 @@
+     store.write_json('EVIDENCE_OVERLAP.json',overlap)
+     store.write_json('MEASUREMENT_LABELS.json',labels)
+     store.write_json('MANUAL_REVIEW_ROUTE.json',core.manual_review_route(reasons,human_review_occurred=False))
+-    store.write_json('FIRST_CLUSTER_SUMMARY.json',{'question_id':QUESTION,'question_text':read(EXEC/'QUESTION_RECORD_PUBLIC.json')['question_text'],'runs':[{'run_id':f'run_{i+1}',**g,'support':supports[i]['label']} for i,g in enumerate(gens)],'majority_status':classes['majority_status'],'majority_answer':classes['majority_answer'],'correctness':correct['status'],**labels})
++    store.write_json('SECOND_CLUSTER_SUMMARY.json',{'question_id':QUESTION,'question_text':read(EXEC/'QUESTION_RECORD_PUBLIC.json')['question_text'],'runs':[{'run_id':f'run_{i+1}',**g,'support':supports[i]['label']} for i,g in enumerate(gens)],'majority_status':classes['majority_status'],'majority_answer':classes['majority_answer'],'correctness':correct['status'],**labels})
+ 
+ def export_cp018(store,attempts):
+     schema=read(CANON/'cp0_18_logging_schema_v1.json')['protocol_record_types']
+-    classes=read(EXEC/'ANSWER_CLASSES.json'); summary=read(EXEC/'FIRST_CLUSTER_SUMMARY.json')
++    classes=read(EXEC/'ANSWER_CLASSES.json'); summary=read(EXEC/'SECOND_CLUSTER_SUMMARY.json')
+     costs=read(EXEC/'COST_RECONCILIATION.json');overlap=read(EXEC/'EVIDENCE_OVERLAP.json')
+     records={'agent_runs':[],'answers':[],'evidence_packages':[]}
+     for i in range(3):
+@@ -429,13 +376,13 @@
+         package=read(EXEC/f'evidence_packages/{run}.json'); hidden=core.validate_evidence_package(package)['hidden_audit']
+         answer=read(EXEC/f'outputs/{logical}.json')['parsed_output']
+         class_id=next((f'class_{n+1}' for n,c in enumerate(classes['classes']) if i+1 in c['run_slots']),None)
+-        records['agent_runs'].append({'run_id':run,'question_cluster_id':CLUSTER,'question_id':QUESTION,'condition_id':'N','matched_pair_id':None,'replicate_id':'formal_r003','agent_id':run,'legacy_agent_id_compatibility':'run-slot field; not statistical independence','seed':package['retrieval_seed'],'seed_semantics':'retrieval sampling only; no API seed','retrieval_seed':package['retrieval_seed'],'package_id':package['package_id'],'model_version':'gpt-4.1-mini-2025-04-14','transport_model':'openai/gpt-4.1-mini','prompt_hash':'cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b','raw_output_uri':'responses/'+last['attempt_id']+'.json','parse_status':'VALID','abstention_status':answer['insufficient_evidence'],'output_consistency_status':classes['majority_status'],'retry_reason':[a['retry_reason'] for a in events if a['retry_reason']] or None,'latency':sum(a['latency_ms'] for a in events),'latency_unit':'milliseconds','input_tokens':sum(a['usage']['prompt_tokens'] for a in events if a['usage']),'output_tokens':sum(a['usage']['completion_tokens'] for a in events if a['usage']),'cost':money(sum(Decimal(a['charged_cost_usd']) for a in events)),'timestamp':last['end_utc'],'api_attempt_count':len(events),'record_class':'FORMAL_EMPIRICAL'})
++        records['agent_runs'].append({'run_id':run,'question_cluster_id':CLUSTER,'question_id':QUESTION,'condition_id':'N','matched_pair_id':None,'replicate_id':'second_formal_r001','agent_id':run,'legacy_agent_id_compatibility':'run-slot field; not statistical independence','seed':package['retrieval_seed'],'seed_semantics':'retrieval sampling only; no API seed','retrieval_seed':package['retrieval_seed'],'package_id':package['package_id'],'model_version':'gpt-4.1-mini-2025-04-14','transport_model':'openai/gpt-4.1-mini','prompt_hash':'cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b','raw_output_uri':'responses/'+last['attempt_id']+'.json','parse_status':'VALID','abstention_status':answer['insufficient_evidence'],'output_consistency_status':classes['majority_status'],'retry_reason':[a['retry_reason'] for a in events if a['retry_reason']] or None,'latency':sum(a['latency_ms'] for a in events),'latency_unit':'milliseconds','input_tokens':sum(a['usage']['prompt_tokens'] for a in events if a['usage']),'output_tokens':sum(a['usage']['completion_tokens'] for a in events if a['usage']),'cost':money(sum(Decimal(a['charged_cost_usd']) for a in events)),'timestamp':last['end_utc'],'api_attempt_count':len(events),'record_class':'FORMAL_EMPIRICAL'})
+         records['answers'].append({'run_id':run,'final_answer_raw':answer['final_answer'],'final_answer_normalized':core.normalize_answer(answer['final_answer']),'answer_class_id':class_id,'cited_evidence_ids':answer['cited_evidence_ids'],'insufficient_evidence_flag':answer['insufficient_evidence'],'equivalence_method':'normalized_exact_then_frozen_semantic_evaluator','equivalence_judge_version':'gpt-4.1-2025-04-14'})
+         records['evidence_packages'].append({'package_id':package['package_id'],'question_cluster_id':CLUSTER,'condition_id':'N','matched_pair_id':None,'quality':None,'assigned_sharing_level':None,'sharing_rule_status':'NATURAL_OBSERVED','fallback_used':False,'matchedness_status':'NOT_APPLICABLE_NATURAL','stressor_type':None,'target_wrong_answer_hash':None,'passage_variant_ids':hidden['passage_ids'],'original_passage_ids':hidden['passage_ids'],'document_ids':hidden['document_ids'],'source_ids':hidden['source_ids'],'upstream_origin_ids_optional':None,'passage_order':hidden['passage_ids'],'retrieval_ranks':hidden['retrieval_ranks'],'token_count':None,'token_count_status':'not measured; original evidence bytes preserved','text_hash':core.validate_evidence_package(package)['visible_evidence_sha256'],'edit_diff_uri':None,'validator_status':'VALID_LOCKED_PACKAGE'})
+-    records['labels']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'formal_r003','majority_count':len(classes['majority_run_indices']),'majority_answer_class':next((f'class_{i+1}' for i,c in enumerate(classes['classes']) if len(c['run_slots'])>=2),None),'factual_correctness':summary['correctness'],'FC':summary['false_consensus'],'reliable_agreement':summary['false_consensus'] is False and summary['unsupported_agreement'] is False,'unsupported_agreement':summary['unsupported_agreement'],'attribution_level':'NOT_ESTABLISHED_NATURAL_OBSERVATION','unresolved_reason':read(EXEC/'MANUAL_REVIEW_ROUTE.json')['reasons'],'adjudicator_id':None}]
++    records['labels']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'second_formal_r001','majority_count':len(classes['majority_run_indices']),'majority_answer_class':next((f'class_{i+1}' for i,c in enumerate(classes['classes']) if len(c['run_slots'])>=2),None),'factual_correctness':summary['correctness'],'FC':summary['false_consensus'],'reliable_agreement':summary['false_consensus'] is False and summary['unsupported_agreement'] is False,'unsupported_agreement':summary['unsupported_agreement'],'attribution_level':'NOT_ESTABLISHED_NATURAL_OBSERVATION','unresolved_reason':read(EXEC/'MANUAL_REVIEW_ROUTE.json')['reasons'],'adjudicator_id':None}]
+     support=[r['support'] for r in summary['runs']]
+-    records['features']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'formal_r003','agreement_A':None if classes['majority_status']=='UNRESOLVED_EQUIVALENCE' else money(Decimal(max(len(c['run_slots']) for c in classes['classes']))/3),'ESS_mean':None,'ESS_min':None,'support_label_proportions':{k:money(Decimal(support.count(k))/3) for k in ['SUPPORTED','INSUFFICIENT','CONTRADICTED','UNCERTAIN']},'EOR_passage_mean':overlap['passage']['mean_pairwise_jaccard'],'EOR_passage_max':max(p['jaccard'] for p in overlap['passage']['pairs']), 'EOR_document':overlap['document']['mean_pairwise_jaccard'],'EOR_source':overlap['source']['mean_pairwise_jaccard'],'EOR_semantic_optional':None,'EOR_used':'stable passage/document/source identity Jaccard','contradiction_C':None,'interaction':None,'feature_missingness':{'ESS':'no numeric support mapping applied','contradiction_C':'inactive evaluator','interaction':'not estimated'}}]
+-    records['checkpoints']=[{'checkpoint_id':'formal_r003_terminal','questions_completed':1,'valid_cases':1,'rates':None,'IAA':None,'cost_estimates':costs,'decision':read(EXEC/'EXECUTION_STATUS.json')['terminal_status'],'protocol_changes_requested':False}]
++    records['features']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'second_formal_r001','agreement_A':None if classes['majority_status']=='UNRESOLVED_EQUIVALENCE' else money(Decimal(max(len(c['run_slots']) for c in classes['classes']))/3),'ESS_mean':None,'ESS_min':None,'support_label_proportions':{k:money(Decimal(support.count(k))/3) for k in ['SUPPORTED','INSUFFICIENT','CONTRADICTED','UNCERTAIN']},'EOR_passage_mean':overlap['passage']['mean_pairwise_jaccard'],'EOR_passage_max':max(p['jaccard'] for p in overlap['passage']['pairs']), 'EOR_document':overlap['document']['mean_pairwise_jaccard'],'EOR_source':overlap['source']['mean_pairwise_jaccard'],'EOR_semantic_optional':None,'EOR_used':'stable passage/document/source identity Jaccard','contradiction_C':None,'interaction':None,'feature_missingness':{'ESS':'no numeric support mapping applied','contradiction_C':'inactive evaluator','interaction':'not estimated'}}]
++    records['checkpoints']=[{'checkpoint_id':'second_formal_r001_terminal','questions_completed':1,'valid_cases':1,'rates':None,'IAA':None,'cost_estimates':costs,'decision':read(EXEC/'EXECUTION_STATUS.json')['terminal_status'],'protocol_changes_requested':False}]
+     for family,rows in records.items():
+         for record in rows:
+             missing=set(schema[family]['required_fields'])-record.keys()
+@@ -455,7 +402,7 @@
+         if path.is_file() and path.suffix in {'.py','.md','.txt'}:
+             target=EXEC/'implementation'/path.name;target.parent.mkdir(exist_ok=True)
+             with target.open('xb') as f:f.write(path.read_bytes())
+-    (EXEC/'README_START_HERE.md').write_text('Natural-only RGB Pilot Resume r003\n\nRead FIRST_CLUSTER_SUMMARY.json, EXECUTION_STATUS.json and COST_RECONCILIATION.json. requests/ contains exact pre-dispatch final wire bodies; attempts/ and cost_events/ reconcile with LEDGER_APPEND_RECEIPT.json. restricted/ contains reference for local correctness only. This package accepts the r004 transport mapping solely for this pilot and makes no historical canonical-field validation claim. No second question or retrieval was run.\n',encoding='utf-8')
++    (EXEC/'README_START_HERE.md').write_text('Natural-only RGB Pilot Second Formal Cluster r001\n\nRead SECOND_CLUSTER_SUMMARY.json, EXECUTION_STATUS.json and COST_RECONCILIATION.json. requests/ contains exact pre-dispatch final wire bodies; attempts/ and cost_events/ reconcile with LEDGER_APPEND_RECEIPT.json. restricted/ contains reference for local correctness only. This package accepts the r004 transport mapping solely for this pilot and makes no historical canonical-field validation claim. Second question uses fresh retrieval packages. No third question was executed. First-cluster human correctness review remains pending.\n',encoding='utf-8')
+     secret=os.environ.get('OPENROUTER_API_KEY','')
+     for p in EXEC.rglob('*'):
+         if p.is_file():accepted.assert_secret_free(p.read_text(encoding='utf-8-sig'),secret=secret)
+@@ -466,7 +413,7 @@
+         other,other_names=deterministic_zip_bytes(EXEC)
+         if data!=other or names!=other_names:raise ValueError('nondeterministic ZIP')
+     OUT.mkdir(parents=True,exist_ok=False)
+-    archive=OUT/'Natural_Only_RGB_First_Formal_Cluster_Resume_r003_Return_To_Chat.zip'
++    archive=OUT/'Natural_Only_RGB_Second_Formal_Cluster_r001_Return_To_Chat.zip'
+     archive.write_bytes(data)
+     sha=hashlib.sha256(data).hexdigest()
+     archive.with_suffix('.zip.sha256').write_text(sha+'  '+archive.name+'\n',encoding='utf-8')
+@@ -480,4 +427,4 @@
+     print(json.dumps({'terminal_status':read(EXEC/'EXECUTION_STATUS.json')['terminal_status'],'archive':str(archive),'sha256':sha}),flush=True)
+ 
+ if __name__=='__main__':
+-    {'prepare':prepare,'execute':execute,'seal':seal}[sys.argv[1]]()
++    {'execute':execute,'seal':seal}[sys.argv[1]]()

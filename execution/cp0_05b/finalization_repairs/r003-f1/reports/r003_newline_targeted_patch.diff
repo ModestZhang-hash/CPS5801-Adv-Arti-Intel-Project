@@ -1,0 +1,19 @@
+--- D:\WKU_CIS\Advanced Artificial Intelligence\CP0-05B-R2-I1_Patch_Package_20260731\scripts\cp0_05b_materialize_r2_i1.py
++++ D:\WKU_CIS\Advanced Artificial Intelligence\execution\cp0_05b\finalization_repairs\r003-f1\code\cp0_05b_materialize_r2_i1_r003_f1.py
+@@ -1577,14 +1577,14 @@
+             archive_report,
+         )
+ 
+-        with execution_events_path.open("a", encoding="utf-8", newline="\\n") as f:
++        with execution_events_path.open("a", encoding="utf-8", newline="\n") as f:
+             f.write(
+                 canonical_json_bytes({
+                     "at_utc": utc_now(),
+                     "event": "R003_TECHNICALLY_VERIFIED_PENDING_CHAT_REVIEW",
+                     "return_zip": str(return_zip),
+                     "return_zip_sha256": archive_report["zip_sha256"],
+-                }).decode("utf-8") + "\\n"
++                }).decode("utf-8") + "\n"
+             )
+ 
+         print(json.dumps({

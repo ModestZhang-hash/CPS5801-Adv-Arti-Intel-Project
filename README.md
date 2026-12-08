@@ -7,3 +7,5 @@ and the English results summary for the 41-question study.
 
 ## Research code
 - [Final study code](docs/code-index/final.md)
+
+- [Historical research code](docs/code-index/history.md)

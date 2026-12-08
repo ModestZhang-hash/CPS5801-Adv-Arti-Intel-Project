@@ -1,0 +1,100 @@
+--- accepted_second/runner.py
++++ batch/runner.py
+@@ -1,4 +1,4 @@
+-"""Execute only the independently locked second question; accepted r003 algorithms."""
++"""Execute one locked batch question; accepted r003 algorithms."""
+ from __future__ import annotations
+ import copy
+ import hashlib
+@@ -16,8 +16,10 @@
+ HERE = Path(__file__).resolve().parent
+ PROJECT = HERE.parents[2]
+ OLD = PROJECT / 'execution/natural_rgb_first_formal_cluster/r001'
+-EXEC = PROJECT / 'execution/natural_rgb_second_formal_cluster/r001'
+-OUT = PROJECT / 'output/natural_rgb_second_formal_cluster/r001'
++from batch import checked_ordinal
++ORDINAL = checked_ordinal(int(os.environ.get('NRGB_CLUSTER_ORDINAL', '3')))
++EXEC = PROJECT / 'execution/natural_rgb_batch_03_20/r001/clusters' / f'q{ORDINAL:03d}'
++OUT = PROJECT / 'output/natural_rgb_batch_03_20/r001/clusters' / f'q{ORDINAL:03d}'
+ R004 = PROJECT / 'implementation/cp0_02_03_a1/openrouter_provider_compatibility/r004/a1_20260903T105934Z_8d2c5a10/after'
+ sys.path.insert(0, str(PROJECT/'implementation/natural_rgb_first_formal_cluster/r001'))
+ sys.path.insert(0, str(PROJECT/'implementation/natural_rgb_first_formal_cluster/r002'))
+@@ -207,7 +209,7 @@
+     handle.seek(0,2);handle.write(core.canonical_bytes(event)+b'\n');handle.flush();os.fsync(handle.fileno())
+ 
+ def ledger_event(event,amount,running,outstanding,**fields):
+-    result={'event':event,'event_type':event,'timestamp_utc':now(),'event_timestamp':now(), 'logical_scope_id':'natural_rgb_second_formal_r001',
++    result={'event':event,'event_type':event,'timestamp_utc':now(),'event_timestamp':now(), 'logical_scope_id':'natural_rgb_batch_03_20_q'+str(ORDINAL),
+       'question_cluster_id_optional':CLUSTER,'price_table_sha256':digest(PRICE),'amount_usd':money(amount),
+       'proposed_or_settled_amount_usd':money(amount),'prior_cumulative_settled_usd':money(running),
+       'post_event_cumulative_settled_usd':money(running+amount if event=='ATTEMPT_SETTLED' else running),
+@@ -232,8 +234,8 @@
+     store.write_json('CURRENT_PROVIDER_CATALOG.json',{'timestamp_utc':now(),'source':accepted.OPENROUTER_BASE_URL+'/models','models':selected,'identity':identity,'frozen_rates_match':True})
+ 
+ def execute():
+-    from second import validate_execution_binding
+-    validate_execution_binding()
++    from batch import validate_execution_binding
++    validate_execution_binding(ORDINAL)
+     store=AppendOnlyStore(EXEC)
+     if (EXEC/'EXECUTION_STATUS.json').exists():raise ValueError('already terminal; do not execute again')
+     if (EXEC/'attempt_events.jsonl').exists() or (EXEC/'BUDGET_ADMISSION.json').exists():raise ValueError('existing dispatch checkpoint requires explicit recovery; never repeat blindly')
+@@ -335,7 +337,7 @@
+     store.write_json('COST_RECONCILIATION.json',{'provider_attempt_count':len(attempts),'logical_call_count':len({a['logical_call_id'] for a in attempts}),'successful_logical_call_count':len(outputs),'opening_cumulative_usd':money(opening),'charged_cost_usd':money(running-opening),'closing_cumulative_usd':money(running),'all_billing_confirmed':all(a['billing_status']=='CONFIRMED_BILLED' for a in attempts),'input_tokens':sum((a['usage'] or {}).get('prompt_tokens',0) for a in attempts),'output_tokens':sum((a['usage'] or {}).get('completion_tokens',0) for a in attempts),'released_usd':money(max(Decimal(0),remaining)),'unlogged_provider_attempt_count':0,'attempt_cost_event_ledger_counts_match':len(attempts)==sum(e['event']=='ATTEMPT_SETTLED' for e in ledger_records)})
+     review=read(EXEC/'MANUAL_REVIEW_ROUTE.json') if (EXEC/'MANUAL_REVIEW_ROUTE.json').exists() else None
+     status='INCOMPLETE_EMPIRICAL_CLUSTER_VALIDITY_FAILURE' if failure else 'COMPLETE_EXECUTION_MANUAL_REVIEW_REQUIRED' if review['manual_review_required'] else 'COMPLETE_AUTOMATIC_LABELS'
+-    store.write_json('EXECUTION_STATUS.json',{'terminal_status':status,'question_id':QUESTION,'cluster_id':CLUSTER,'question_selection_count':1,'new_selection_count':1,'retrieval_repeated':False,'empirical_question_cluster_count':0 if failure else 1,'formal_cluster_execution_complete':not failure,'formal_cluster_label_complete':status=='COMPLETE_AUTOMATIC_LABELS','cost_settlement_complete':True,'provider_attempt_count':len(attempts),'inactive_routes_executed':False,'second_question_executed':True,'third_question_executed':False,'fresh_retrieval_package_count':3})
++    store.write_json('EXECUTION_STATUS.json',{'terminal_status':status,'question_id':QUESTION,'cluster_id':CLUSTER,'question_selection_count':1,'new_selection_count':1,'retrieval_repeated':False,'empirical_question_cluster_count':0 if failure else 1,'formal_cluster_execution_complete':not failure,'formal_cluster_label_complete':status=='COMPLETE_AUTOMATIC_LABELS','cost_settlement_complete':True,'provider_attempt_count':len(attempts),'inactive_routes_executed':False,'cluster_ordinal':ORDINAL,'question_21_executed':False,'fresh_retrieval_package_count':3})
+     if not failure: export_cp018(store,attempts)
+     store.append_jsonl('CLUSTER_STATE_TRANSITIONS.jsonL',{'state':status,'timestamp_utc':now(),'cluster_id':CLUSTER})
+     if (EXEC/'USE_FILE_TRANSPORT.json').exists():store.write_json('TRANSPORT_STOP.json',{'stop':True,'timestamp_utc':now()})
+@@ -363,11 +365,11 @@
+     store.write_json('EVIDENCE_OVERLAP.json',overlap)
+     store.write_json('MEASUREMENT_LABELS.json',labels)
+     store.write_json('MANUAL_REVIEW_ROUTE.json',core.manual_review_route(reasons,human_review_occurred=False))
+-    store.write_json('SECOND_CLUSTER_SUMMARY.json',{'question_id':QUESTION,'question_text':read(EXEC/'QUESTION_RECORD_PUBLIC.json')['question_text'],'runs':[{'run_id':f'run_{i+1}',**g,'support':supports[i]['label']} for i,g in enumerate(gens)],'majority_status':classes['majority_status'],'majority_answer':classes['majority_answer'],'correctness':correct['status'],**labels})
++    store.write_json('CLUSTER_SUMMARY.json',{'question_id':QUESTION,'question_text':read(EXEC/'QUESTION_RECORD_PUBLIC.json')['question_text'],'runs':[{'run_id':f'run_{i+1}',**g,'support':supports[i]['label']} for i,g in enumerate(gens)],'majority_status':classes['majority_status'],'majority_answer':classes['majority_answer'],'correctness':correct['status'],**labels})
+ 
+ def export_cp018(store,attempts):
+     schema=read(CANON/'cp0_18_logging_schema_v1.json')['protocol_record_types']
+-    classes=read(EXEC/'ANSWER_CLASSES.json'); summary=read(EXEC/'SECOND_CLUSTER_SUMMARY.json')
++    classes=read(EXEC/'ANSWER_CLASSES.json'); summary=read(EXEC/'CLUSTER_SUMMARY.json')
+     costs=read(EXEC/'COST_RECONCILIATION.json');overlap=read(EXEC/'EVIDENCE_OVERLAP.json')
+     records={'agent_runs':[],'answers':[],'evidence_packages':[]}
+     for i in range(3):
+@@ -376,13 +378,13 @@
+         package=read(EXEC/f'evidence_packages/{run}.json'); hidden=core.validate_evidence_package(package)['hidden_audit']
+         answer=read(EXEC/f'outputs/{logical}.json')['parsed_output']
+         class_id=next((f'class_{n+1}' for n,c in enumerate(classes['classes']) if i+1 in c['run_slots']),None)
+-        records['agent_runs'].append({'run_id':run,'question_cluster_id':CLUSTER,'question_id':QUESTION,'condition_id':'N','matched_pair_id':None,'replicate_id':'second_formal_r001','agent_id':run,'legacy_agent_id_compatibility':'run-slot field; not statistical independence','seed':package['retrieval_seed'],'seed_semantics':'retrieval sampling only; no API seed','retrieval_seed':package['retrieval_seed'],'package_id':package['package_id'],'model_version':'gpt-4.1-mini-2025-04-14','transport_model':'openai/gpt-4.1-mini','prompt_hash':'cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b','raw_output_uri':'responses/'+last['attempt_id']+'.json','parse_status':'VALID','abstention_status':answer['insufficient_evidence'],'output_consistency_status':classes['majority_status'],'retry_reason':[a['retry_reason'] for a in events if a['retry_reason']] or None,'latency':sum(a['latency_ms'] for a in events),'latency_unit':'milliseconds','input_tokens':sum(a['usage']['prompt_tokens'] for a in events if a['usage']),'output_tokens':sum(a['usage']['completion_tokens'] for a in events if a['usage']),'cost':money(sum(Decimal(a['charged_cost_usd']) for a in events)),'timestamp':last['end_utc'],'api_attempt_count':len(events),'record_class':'FORMAL_EMPIRICAL'})
++        records['agent_runs'].append({'run_id':run,'question_cluster_id':CLUSTER,'question_id':QUESTION,'condition_id':'N','matched_pair_id':None,'replicate_id':'batch_03_20_q'+str(ORDINAL),'agent_id':run,'legacy_agent_id_compatibility':'run-slot field; not statistical independence','seed':package['retrieval_seed'],'seed_semantics':'retrieval sampling only; no API seed','retrieval_seed':package['retrieval_seed'],'package_id':package['package_id'],'model_version':'gpt-4.1-mini-2025-04-14','transport_model':'openai/gpt-4.1-mini','prompt_hash':'cc95ea29f34a131720fe150da78e9349c049cbb7262568d33585b2ce6d72ce4b','raw_output_uri':'responses/'+last['attempt_id']+'.json','parse_status':'VALID','abstention_status':answer['insufficient_evidence'],'output_consistency_status':classes['majority_status'],'retry_reason':[a['retry_reason'] for a in events if a['retry_reason']] or None,'latency':sum(a['latency_ms'] for a in events),'latency_unit':'milliseconds','input_tokens':sum(a['usage']['prompt_tokens'] for a in events if a['usage']),'output_tokens':sum(a['usage']['completion_tokens'] for a in events if a['usage']),'cost':money(sum(Decimal(a['charged_cost_usd']) for a in events)),'timestamp':last['end_utc'],'api_attempt_count':len(events),'record_class':'FORMAL_EMPIRICAL'})
+         records['answers'].append({'run_id':run,'final_answer_raw':answer['final_answer'],'final_answer_normalized':core.normalize_answer(answer['final_answer']),'answer_class_id':class_id,'cited_evidence_ids':answer['cited_evidence_ids'],'insufficient_evidence_flag':answer['insufficient_evidence'],'equivalence_method':'normalized_exact_then_frozen_semantic_evaluator','equivalence_judge_version':'gpt-4.1-2025-04-14'})
+         records['evidence_packages'].append({'package_id':package['package_id'],'question_cluster_id':CLUSTER,'condition_id':'N','matched_pair_id':None,'quality':None,'assigned_sharing_level':None,'sharing_rule_status':'NATURAL_OBSERVED','fallback_used':False,'matchedness_status':'NOT_APPLICABLE_NATURAL','stressor_type':None,'target_wrong_answer_hash':None,'passage_variant_ids':hidden['passage_ids'],'original_passage_ids':hidden['passage_ids'],'document_ids':hidden['document_ids'],'source_ids':hidden['source_ids'],'upstream_origin_ids_optional':None,'passage_order':hidden['passage_ids'],'retrieval_ranks':hidden['retrieval_ranks'],'token_count':None,'token_count_status':'not measured; original evidence bytes preserved','text_hash':core.validate_evidence_package(package)['visible_evidence_sha256'],'edit_diff_uri':None,'validator_status':'VALID_LOCKED_PACKAGE'})
+-    records['labels']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'second_formal_r001','majority_count':len(classes['majority_run_indices']),'majority_answer_class':next((f'class_{i+1}' for i,c in enumerate(classes['classes']) if len(c['run_slots'])>=2),None),'factual_correctness':summary['correctness'],'FC':summary['false_consensus'],'reliable_agreement':summary['false_consensus'] is False and summary['unsupported_agreement'] is False,'unsupported_agreement':summary['unsupported_agreement'],'attribution_level':'NOT_ESTABLISHED_NATURAL_OBSERVATION','unresolved_reason':read(EXEC/'MANUAL_REVIEW_ROUTE.json')['reasons'],'adjudicator_id':None}]
++    records['labels']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'batch_03_20_q'+str(ORDINAL),'majority_count':len(classes['majority_run_indices']),'majority_answer_class':next((f'class_{i+1}' for i,c in enumerate(classes['classes']) if len(c['run_slots'])>=2),None),'factual_correctness':summary['correctness'],'FC':summary['false_consensus'],'reliable_agreement':summary['false_consensus'] is False and summary['unsupported_agreement'] is False,'unsupported_agreement':summary['unsupported_agreement'],'attribution_level':'NOT_ESTABLISHED_NATURAL_OBSERVATION','unresolved_reason':read(EXEC/'MANUAL_REVIEW_ROUTE.json')['reasons'],'adjudicator_id':None}]
+     support=[r['support'] for r in summary['runs']]
+-    records['features']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'second_formal_r001','agreement_A':None if classes['majority_status']=='UNRESOLVED_EQUIVALENCE' else money(Decimal(max(len(c['run_slots']) for c in classes['classes']))/3),'ESS_mean':None,'ESS_min':None,'support_label_proportions':{k:money(Decimal(support.count(k))/3) for k in ['SUPPORTED','INSUFFICIENT','CONTRADICTED','UNCERTAIN']},'EOR_passage_mean':overlap['passage']['mean_pairwise_jaccard'],'EOR_passage_max':max(p['jaccard'] for p in overlap['passage']['pairs']), 'EOR_document':overlap['document']['mean_pairwise_jaccard'],'EOR_source':overlap['source']['mean_pairwise_jaccard'],'EOR_semantic_optional':None,'EOR_used':'stable passage/document/source identity Jaccard','contradiction_C':None,'interaction':None,'feature_missingness':{'ESS':'no numeric support mapping applied','contradiction_C':'inactive evaluator','interaction':'not estimated'}}]
+-    records['checkpoints']=[{'checkpoint_id':'second_formal_r001_terminal','questions_completed':1,'valid_cases':1,'rates':None,'IAA':None,'cost_estimates':costs,'decision':read(EXEC/'EXECUTION_STATUS.json')['terminal_status'],'protocol_changes_requested':False}]
++    records['features']=[{'question_cluster_id':CLUSTER,'condition_id':'N','replicate_id':'batch_03_20_q'+str(ORDINAL),'agreement_A':None if classes['majority_status']=='UNRESOLVED_EQUIVALENCE' else money(Decimal(max(len(c['run_slots']) for c in classes['classes']))/3),'ESS_mean':None,'ESS_min':None,'support_label_proportions':{k:money(Decimal(support.count(k))/3) for k in ['SUPPORTED','INSUFFICIENT','CONTRADICTED','UNCERTAIN']},'EOR_passage_mean':overlap['passage']['mean_pairwise_jaccard'],'EOR_passage_max':max(p['jaccard'] for p in overlap['passage']['pairs']), 'EOR_document':overlap['document']['mean_pairwise_jaccard'],'EOR_source':overlap['source']['mean_pairwise_jaccard'],'EOR_semantic_optional':None,'EOR_used':'stable passage/document/source identity Jaccard','contradiction_C':None,'interaction':None,'feature_missingness':{'ESS':'no numeric support mapping applied','contradiction_C':'inactive evaluator','interaction':'not estimated'}}]
++    records['checkpoints']=[{'checkpoint_id':'batch_03_20_q'+str(ORDINAL)+'_terminal','questions_completed':1,'valid_cases':1,'rates':None,'IAA':None,'cost_estimates':costs,'decision':read(EXEC/'EXECUTION_STATUS.json')['terminal_status'],'protocol_changes_requested':False}]
+     for family,rows in records.items():
+         for record in rows:
+             missing=set(schema[family]['required_fields'])-record.keys()
+@@ -402,7 +404,7 @@
+         if path.is_file() and path.suffix in {'.py','.md','.txt'}:
+             target=EXEC/'implementation'/path.name;target.parent.mkdir(exist_ok=True)
+             with target.open('xb') as f:f.write(path.read_bytes())
+-    (EXEC/'README_START_HERE.md').write_text('Natural-only RGB Pilot Second Formal Cluster r001\n\nRead SECOND_CLUSTER_SUMMARY.json, EXECUTION_STATUS.json and COST_RECONCILIATION.json. requests/ contains exact pre-dispatch final wire bodies; attempts/ and cost_events/ reconcile with LEDGER_APPEND_RECEIPT.json. restricted/ contains reference for local correctness only. This package accepts the r004 transport mapping solely for this pilot and makes no historical canonical-field validation claim. Second question uses fresh retrieval packages. No third question was executed. First-cluster human correctness review remains pending.\n',encoding='utf-8')
++    (EXEC/'README_START_HERE.md').write_text('Natural-only RGB Pilot Batch 3–20: individual cluster\n\nRead CLUSTER_SUMMARY.json, EXECUTION_STATUS.json and COST_RECONCILIATION.json. requests/ contains exact pre-dispatch final wire bodies; attempts/ and cost_events/ reconcile with LEDGER_APPEND_RECEIPT.json. restricted/ contains reference for local correctness only. This package accepts the r004 transport mapping solely for this pilot and makes no historical canonical-field validation claim. This question uses fresh retrieval packages. The batch stops at N=20; human correctness remains pending where recorded. Read the batch sampling amendment for scope and checkpoint rules.\n',encoding='utf-8')
+     secret=os.environ.get('OPENROUTER_API_KEY','')
+     for p in EXEC.rglob('*'):
+         if p.is_file():accepted.assert_secret_free(p.read_text(encoding='utf-8-sig'),secret=secret)
+@@ -413,7 +415,7 @@
+         other,other_names=deterministic_zip_bytes(EXEC)
+         if data!=other or names!=other_names:raise ValueError('nondeterministic ZIP')
+     OUT.mkdir(parents=True,exist_ok=False)
+-    archive=OUT/'Natural_Only_RGB_Second_Formal_Cluster_r001_Return_To_Chat.zip'
++    archive=OUT/f'Natural_Only_RGB_Cluster_{ORDINAL:03d}_Return_To_Chat.zip'
+     archive.write_bytes(data)
+     sha=hashlib.sha256(data).hexdigest()
+     archive.with_suffix('.zip.sha256').write_text(sha+'  '+archive.name+'\n',encoding='utf-8')

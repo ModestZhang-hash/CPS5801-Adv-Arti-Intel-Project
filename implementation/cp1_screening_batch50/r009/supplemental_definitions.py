@@ -1,0 +1,55 @@
+"""Source-derived propositions for human clarifications, without reading raw answers."""
+T0 = '2026-10-03T07:18:08.027012Z'
+# Old source keys are prefixed O:, new closeout keys C:, prior followup keys F:.
+# Wording follows the human's written clarification; no benchmark resolves scope.
+SPECS = [
+    (21, 1, 'Ashleigh Barty', 'Who was the WTA women\u2019s singles year-end No. 1 in 2020?', 'H',
+     '2020 WTA singles year-end ranking; doubles is a distinct ranking, explicitly excluded by the human clarification.',
+     ['O:WTA_YEAR2020'], 'WTA 2020 year-end release: Barty singles paragraph, contrasted with Hsieh Su-Wei doubles paragraph.'),
+    (54, 1, 'Charlie Baker', f'As of {T0}, who was the NCAA\u2019s most recently appointed president?', 'U',
+     'Latest NCAA presidential appointment at fixed T0, not an arbitrarily chosen historical year. Official current sixth-president biography gives appointment 2022-12-15 and assumption 2023-03-01; July 2026 institutional appointment record and the October 14 leadership record support continuity through T0 by inference, not a T0 snapshot.',
+     ['C:NCAA_LEADERSHIP', 'C:NCAA_JUL2026'], 'NCAA President / Charlie Baker biography and July 23 chief-of-staff statement identifying President Charlie Baker.'),
+    (55, 1, '2022-05-26', 'When was the 87th annual Sports Star of the Year Awards Show held by the Seattle Sports Commission in 2022?', 'H',
+     'Actual 2022 Seattle event identified by the human, not the performance year. The recipient club\u2019s first-hand May 27 report says the award was presented Thursday night, yielding May 26. Organizer PDF is unavailable; its search result is not decisive evidence.',
+     ['C:SPORTSSTAR_ACTUAL'], 'Recipient\u2019s official May 27 2022 dateline and opening account of Thursday-night presentation; Gregorian weekday/date derivation disclosed.'),
+    (68, 1, '22', 'What was Columbia University\u2019s rank in the QS World University Rankings 2023?', 'H',
+     'QS World University Rankings overall 2023 edition, not a subject ranking or publication year; integer ordinal 22.',
+     ['C:QS_COLUMBIA'], 'Rankings & Ratings / QS World University Rankings / historical 2023 row #22.'),
+    (85, 1, '2022-09-08', 'When did the 2022 NFL regular season begin?', 'H',
+     'Actual regular-season kickoff, Bills versus Rams, local US event date, distinct from preseason.',
+     ['C:NFL2022_ACTUAL'], 'September 8 publication and opening paragraph identifying that night\u2019s 2022 regular-season kickoff.'),
+    (88, 1, 'Approximately USD 44 billion', 'What was the approximate overall transaction value of Elon Musk\u2019s acquisition of Twitter?', 'H',
+     'Human explicitly specified approximate overall transaction valuation, not Musk\u2019s individual cash expenditure or price per share. Issuer April 25 release states about USD 44 billion; exchange notice confirms the same acquisition closed October 27 at USD 54.20 per common share. No exact paid aggregate or financing share is asserted.',
+     ['C:TWITTER_TOTAL', 'O:TWITTER_CLOSE'], 'Issuer Exhibit 99.1 first paragraph; exchange completion notice effective October 27 and USD 54.20 consideration.'),
+    (89, 1, '2022-10-13', 'When did the first-generation Google Pixel Watch become available for retail sale?', 'H',
+     'Initial retail availability in all nine initial countries listed together by Google, day precision; October 6 preorder is separate. No US-only market is silently selected.',
+     ['C:PIXELWATCH2022'], 'Google October 6 product release / beginning-today preorder and availability in nine countries starting October 13.'),
+    (107, 1, 'Carlos Alcaraz', 'Who was the ATP men\u2019s singles year-end No. 1 in 2022?', 'H',
+     'The human\u2019s component-2 note explicitly applies ATP/WTA singles to both siblings; 2022 final ATP singles ranking, not doubles.',
+     ['O:ATP_YEAR2022'], 'ATP December 5 2022 year-end release opening paragraph and singles Top 10 table.'),
+    (107, 2, 'Iga Swiatek', 'Who was the WTA women\u2019s singles year-end No. 1 in 2022?', 'H',
+     '2022 final WTA singles ranking; the same human note applies both components. Iga \u015awi\u0105tek is the equivalent spelling.',
+     ['O:WTA_YEAR2022'], 'Year-End Top 10 / No.1 Iga Swiatek; separate doubles section remains distinct.'),
+    (113, 1, '2023-04-19 15:00 UTC / 2023-04-20 00:00 JST', 'When was the Final Fantasy Pixel Remaster series released on Nintendo Switch? State the date with its time zone.', 'H',
+     'One original Switch digital-launch event expressed across time zones. Latin American issuer release footnote specifies April 19 08:00 PDT / 11:00 EDT, equal to 15:00 UTC and April 20 00:00 JST; Japanese official timeline says released today on April 20. These are compatible expressions of the launch, not interchangeable unqualified regional dates. Day precision with timezone is sufficient; no physical-collection dates used.',
+     ['O:FFPIXEL_ES', 'C:FFPIXEL_JP_REREAD'], 'Spanish issuer April 6 release final footnote; Japanese official timeline 2023/4/20 Nintendo Switch released-today entry.'),
+    (137, 1, '2022-05-11 to 2022-05-12', 'When was Google I/O 2022 scheduled to take place?', 'H',
+     'The two conference dates listed by the organizer\u2019s official historical event calendar. Calendar accessed through web tool with authuser=14 contains the past-event row; base URL HTTP now contains a different current interface. No March announcement date or originally announced two-day statement is invented.',
+     ['C:IO_CALENDAR_WEB'], 'Organizer past-events table, Google I/O 2022 row: May 11-12, 2022; saved full web open/find, line 335.'),
+    (142, 2, '2022-01-02', 'When did Carole King & James Taylor: Just Call Out My Name premiere on CNN television?', 'H',
+     'CNN television premiere in US Eastern/Pacific broadcast dates, specified by the human. December 22 announcement plus February 1 retrospective actual ratings (1/2/22 9-11pm) close planned/actual distinction; no other release window chosen.',
+     ['O:CNN_FILM_FULL', 'C:CNN_ACTUAL'], '2021 announcement CNN television premiere paragraph; 2022 ratings / CNN Original Series and CNN Films / 1/2/22 9-11pm row.'),
+]
+
+# Human decisions are retained. These two positive rows have unresolved material.
+GAPS = {
+    (79, 1): {'conclusion': '待核实', 'reason_code': 'TEMPORAL_SOURCE_PROVENANCE_INCOMPLETE',
+        'reason': '人工备注明确Luis Fernández及T0，并称补充2026-10-02活动实录，但提交材料没有该实录的URL/标识、正文、定位或快照。已补查官方领导页与2026-07-19任职声明；它们分别证明访问日和7月身份，尚未取得可追溯的10月2日实录或覆盖T0的有效任期记录。保留原可采纳和查阅声明，不伪造所称实录，不把旧公告当T0确定真值。',
+        'sources': ['O:TELEMUNDO2026', 'C:TELEMUNDO_LEADERSHIP', 'C:TELEMUNDO_JUL2026'],
+        'owner_source_lookup_task': False, 'human_scope_confirmation_required': False},
+    (131, 1): {'conclusion': '待核实', 'reason_code': 'RELEASE_SCOPE_CONFIRMATION_MISSING',
+        'reason': '原题未指定平台，人工可采纳备注留空，且原表没有独立参考答案。Ubisoft原始公告分别给出2020-11-10首批平台、PS5的11-12及Luna随Ubisoft Channel上线；不能将某个平台日期静默作为唯一答案。可供确认的解释是原游戏首次公开发行，而非某一平台移植日期；当前不替人声明已经选择这一解释。',
+        'sources': ['O:VALHALLA'], 'owner_source_lookup_task': False,
+        'human_scope_confirmation_required': True,
+        'proposed_scope_for_confirmation': '原游戏首次公开发行日期；不问某一平台后续版本的发行日期。'},
+}

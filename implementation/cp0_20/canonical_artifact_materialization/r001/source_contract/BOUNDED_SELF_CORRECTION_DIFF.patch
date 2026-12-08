@@ -1,0 +1,15 @@
+--- tests/test_logging_budget_guard.py (RED)
++++ tests/test_logging_budget_guard.py (RevA)
+@@
+- self.assertEqual(13, result["protocol_record_type_count"])
++ self.assertEqual(14, result["protocol_record_type_count"])
+--- implementation/validate_canonical_artifacts.py (RED)
++++ implementation/validate_canonical_artifacts.py (RevA)
+@@
+- checks["protocol_record_type_count"] == 13
++ checks["protocol_record_type_count"] == 14
+--- implementation/validate_cross_artifact_consistency.py (RED)
++++ implementation/validate_cross_artifact_consistency.py (RevA)
+@@
+- len(protocol_record_types) == 13
++ len(protocol_record_types) == 14
