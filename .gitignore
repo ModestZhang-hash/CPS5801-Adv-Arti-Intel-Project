@@ -1,0 +1,10 @@
+# Ignore everything unless explicitly included below.
+*
+!/.gitignore
+!/README.md
+
+# Selected project deliverables.
+!/reports/
+!/reports/CP1_RGB_Academic_Report_2026-11-18_r004.pdf
+!/reports/CP1_Final_Presentation_EN_r002.pptx
+!/reports/CP1_41_Question_Results_Report_2026-11-18_EN.md
