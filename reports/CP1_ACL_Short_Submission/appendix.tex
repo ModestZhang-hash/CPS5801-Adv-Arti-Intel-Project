@@ -1,0 +1,82 @@
+\section{Comparison with Prior Designs}
+\label{app:prior}
+SelfCheckGPT assesses factuality from agreement across repeated generations \citep{manakul2023}. Our question-level analysis uses a time-scoped reference to establish the majority's correctness and tracks the actual passages received and cited. FreshLLMs tests the effect of adding fresh search evidence to questions with different update rates \citep{vu2024}. HoH controls the recency and mixture of Wikipedia passages \citep{ouyang2025}. Correlated-error analysis measures which options model pairs select when they both err \citep{kim2025}. Knowledge-conflict experiments manipulate the content, order, and quantity of supplied evidence \citep{xie2024}. Our cohort comprises open answers with separately assigned passages from a shared retrieval pool.
+
+\section{Selection and Evaluation Details}
+\label{app:protocol}
+\paragraph{Screening and allocation.}
+The source frame was the 500 English RGB records in \texttt{en\_fact.json}, \texttt{en\_int.json}, and \texttt{en\_refine.json} at the \href{https://github.com/chen700564/RGB/tree/dd2d759edec3e085eeb097ed43196e03fcefc}{pinned RGB revision} \citep{chen2024}. We split bundled records only when each component could be judged on its own with the original entity, event, and time scope. We checked semantic duplicates and grouped variants that asked the same fact or depended on a common event. Authoritative references established the target answer, its accepted variants, scope, and provenance. Original benchmark answers were audited separately from factual grading.
+
+The original design targeted 40 U and 20 H families. Screening yielded 273 eligible components across 21 U and 187 H families. The final allocation used the complete U frame and 20 H families. Deterministic SHA-256 ranks with a registered selector namespace and seed 5801 identified a representative per family, sampled families, and set run order in separate ranking stages. All 41 references passed the pre-run verification at the frozen scope. No replacement was required.
+
+\paragraph{Retrieval and evaluation.}
+Retrieval seeds were 101, 202, and 303. Each slot received five passages drawn from the same top-20 candidate pool for its question. Answer-equivalence and own-evidence machine evaluations used the GPT-4.1 snapshot of 14 April 2025. The equivalence evaluator saw two answers and their normalized forms. The support evaluator saw the question, one answer, and its own evidence. Human factuality review used the frozen reference. Generator instructions asked agents to answer from their assigned passages, attach evidence IDs, and abstain when unable to substantiate an answer. The 41-question batch had 292 verified provider responses across generation and machine evaluations. Recorded charges for these calls totaled USD 0.3097060, excluding historical runs and synthetic verification.
+
+\paragraph{Outcome categories.}
+A supported correct and complete majority is reliable agreement. A correct and complete majority with a determinate support failure is unsupported agreement. A materially wrong majority is FC. A substantively correct partial consensus with a missing required part is consensus on an incomplete answer (CIA). No CIA case occurred in the cohort. Two questions lacked a substantive majority, Q11 because two slots abstained and Q31 because all three substantive answers differed in material content.
+
+\section{Documented Staleness Cases}
+\label{app:cases}
+Table~\ref{tab:cases} summarizes passage receipt and citation for the six documented cases. The case notes give the earlier states and references. Counts are among the three majority members in each case. Received and cited refer to passages describing the specified earlier state. The earlier-state descriptions paraphrase the recorded evidence. Public references identify the governing date-specific facts.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Case & Received & Cited & FC \\
+\midrule
+Q04 & 3/3 & 3/3 & Yes \\
+Q05 & 3/3 & 3/3 & Yes \\
+Q08 & 3/3 & 3/3 & Yes \\
+Q14 & 3/3 & 3/3 & Yes \\
+Q27 & 3/3 & 0/3 & No \\
+Q28 & 2/3 & 2/3 & No \\
+\bottomrule
+\end{tabular}
+\caption{Exposure, citation, and outcome for the documented staleness cases.}
+\label{tab:cases}
+\end{table}
+
+\begin{description}
+\item[Q04.] The older passages reported Brent Pry's appointment and coaching tenure. The majority named Pry. The 2026 staff biography established James Franklin as the coach at the required time \citep{vt2026}.
+\item[Q05.] The previous chatbot name was Bard. The majority used Bard. Google's February 2024 announcement documented the change to Gemini \citep{google2024}.
+\item[Q08.] The passages described Jonathan Akeroyd's earlier tenure. The majority named Akeroyd. The retained corporate biography dated Joshua Schulman's appointment to July 2024 \citep{burberrylead}.
+\item[Q14.] The majority named Rishi Sunak, who was prime minister during the earlier period covered in the passages. The retained government role record established Andy Burnham as the officeholder at the reference instant \citep{ukpm}.
+\item[Q27.] The older content concerned Mickey Joseph's interim role. The majority named Matt Rhule, as established by the retained appointment and role records \citep{huskers}.
+\item[Q28.] The older content described Mark Emmert's prior or transitional role. The majority named Charlie Baker, as established by the retained NCAA leadership record \citep{ncaa}.
+\end{description}
+
+\section{Annotation and Adjudication}
+\label{app:audit}
+The audit selected one item from each nonempty first-pass outcome category and filled the remainder of eight questions by deterministic ranking with a separate audit selector. The second annotator worked independently and remained blind to first-pass and machine decisions. Phase A assessed answer pairs. Phase B assessed the support for each substantive answer from its own evidence. Phase C assessed factuality when the two reviewers identified the same substantive majority. Q11 had no substantive majority. Q31 had different groupings between reviewers and its Phase C decisions were not comparable.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Dimension & Agreement & Nominal $\kappa$\\
+\midrule
+A: Equivalence & 20/21 & .774\\
+B: Own-evidence support & 12/22 & .375\\
+C: Majority correctness & 6/6 & 1.000\\
+\bottomrule
+\end{tabular}
+\caption{Pre-adjudication agreement on comparable judgments. Cohen's $\kappa$ is computed from the original label marginals \citep{cohen1960}.}
+\label{tab:audit}
+\end{table}
+
+\paragraph{Support rubric.}
+For each substantive claim, identify the entity, attribute, and required time or event. A claim is supported if the passages establish it at that scope. A clear gap in coverage earns insufficient. Incompatible evidence about the same entity, attribute, and time earns contradicted. Uncertainty applies when ambiguity in the evidence, referent, or time prevents a determinate judgment. A valid abstention provides no substantive claim to label. Factual correctness compares the answer with the frozen reference separately.
+
+\paragraph{Recorded decision.}
+Q04, Q27, and Q39 account for seven support disagreements. In each case the selected label was insufficient because appointment or tenure at an earlier date did not establish the requested state later. Q18 accounts for the other three. The passages clearly established the rover's name and the landing date referred to a separate fact, so its effective support labels were supported. The Q31 equivalence decision treated the two launch-date claims as referring to different events. Each decision retained the first-pass label. The agreement statistics continue to use both original sets of judgments.
+
+\section{Question-Level Counts and Recalculation}
+\label{app:counts}
+All 41 questions satisfied the eligibility, technical validity and determinate-outcome rules and entered the strict analysis set. In Table~\ref{tab:ledger}, RA is reliable agreement, UA is unsupported agreement, FC is false consensus, MA is majority abstention, and NM is no substantive majority. A flag of 1 in the Maj. column marks the denominator of the primary FC rate. The FC event column enters both numerators, with a value of zero for the two questions outside the majority denominator. Temporal codes are S (documented staleness), N (no documented staleness), and ? (unresolved).
+
+\input{ledger}
+
+The accompanying analysis files give the question-level outcome rows, bootstrap ordering ranks, old-state passage assignments, and all 22 comparable Phase B label pairs. They recompute the point estimates, percentile intervals, and pre-adjudication Phase B agreement from these records. The bootstrap uses NumPy 2.3.5 with PCG64 seed 5801, independently sampling U and H family indices for each of 10,000 matched draws. Linear percentiles use the draws at 2.5 and 97.5 percent. Ordering ranks preserve the original within-stratum UTF-8 cluster-ID order. The accompanying files support recomputation from recorded judgments. A rerun requires the original passage pool, frozen reference records, model snapshots, and provider access.

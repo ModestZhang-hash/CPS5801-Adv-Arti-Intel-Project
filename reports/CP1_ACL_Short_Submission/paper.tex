@@ -1,0 +1,89 @@
+\documentclass[11pt]{article}
+\usepackage[review]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\title{Staleness-Associated False Consensus in Homogeneous Retrieval-Augmented Question Answering}
+\author{Anonymous ACL submission}
+\hypersetup{pdftitle={Staleness-Associated False Consensus in Homogeneous Retrieval-Augmented Question Answering},pdfauthor={}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Retrieval-augmented agents may agree on a factual answer that was correct at an earlier time. We study this pattern on 41 English questions from the Retrieval-Augmented Generation Benchmark, using three agents with the same model and separately sampled passages from a frozen corpus. We compare each substantive majority with a time-scoped reference and inspect the passages its members received and cited. Four of 39 substantive majorities were materially wrong. All four occurred on update-sensitive questions, and in each case every majority member cited evidence describing the superseded state it reproduced. Two questions also had correct majorities despite exposure to stale evidence. In an eight-question audit, independent agreement on evidence support was 54.55\% ($\kappa=.375$). Adjudication retained the first-pass question classifications for the four questions with support disagreements. The results document a link between shared errors and cited stale evidence in one natural-retrieval setting.
+\end{abstract}
+
+\section{Introduction}
+Retrieval-augmented generation gives a model access to external evidence at inference time \citep{lewis2020}. A relevant passage can still describe a fact that has changed. SelfCheckGPT uses inconsistency between a generated sentence and other responses sampled from the same model and prompt as a signal of potential factual error \citep{manakul2023}. On a question about an officeholder at a given date, several retrieval-augmented agents can cite earlier appointment reports and agree on the same former officeholder. Their agreement leaves the answer's accuracy at the requested date and its relationship to the retrieved passages unresolved.
+
+We examine this pattern at the question level under natural retrieval. We identify a substantive majority by grouping equivalent answers, compare the majority claim with a frozen reference, and inspect the passages each majority member received and cited. We call a materially incorrect majority \emph{false consensus} (FC). This design connects a shared error to the retrieved evidence in the observed runs. In four of 39 substantive majorities, the agents agreed on a materially wrong answer that reproduced a superseded state documented in the passages they cited.
+
+\paragraph{Related work.}
+\citet{vu2024} group questions by how frequently their answers change and assess the effect of fresh search on answer accuracy. \citet{ouyang2025} use older and current Wikipedia passages to measure the effects of outdated evidence under controlled assignments. \citet{kim2025} quantify shared errors between model pairs in multiple-choice evaluations. Our study conditions on an open-ended substantive majority and audits the naturally retrieved evidence of each member against the time-scoped reference. Appendix~\ref{app:prior} summarizes the comparison with these designs and with work on controlled knowledge conflicts \citep{xie2024}.
+
+\section{Methods}
+\label{sec:methods}
+\paragraph{Question selection and references.}
+We screened all 500 English records in the Retrieval-Augmented Generation Benchmark (RGB) \citep{chen2024}, splitting multipart questions into independently gradable components. The 273 eligible components were grouped into 21 update-sensitive (U) and 187 fixed historical (H) question families. A family links variants that ask essentially the same fact or depend on the same event. We selected one question per family, using all 21 eligible U families and a deterministic sample of 20 H families. Human reviewers verified each answer against authoritative records at the requested scope. Present-state questions used a common reference instant (3 October 2026, 07:18:08.027012 UTC), and historical questions retained their stated time or event. Reference answers were frozen before execution. Benchmark answers were checked separately. Appendix~\ref{app:protocol} gives the selection and reference rules.
+
+\paragraph{Evidence assignment and generation.}
+For each question, the same GPT-4.1 mini snapshot (\texttt{gpt-4.1-mini-2025-04-14}) generated three answers. Each agent received the question and five passages from the top 20 matches in a frozen 15,424-passage corpus. The passages were drawn without replacement with score-based softmax weights at temperature 0.1 and presented in retrieval order. Passage draws could overlap across agents. The generation and machine annotation inputs were isolated by role. The agents could cite their assigned passages and could abstain. Human adjudicators had access to the frozen reference. We use the recorded natural-retrieval assignments from the 41-question run.
+
+\paragraph{Majority and factuality.}
+A substantive majority requires at least two of the three slots to make materially equivalent substantive claims. We assess its correctness against the frozen reference. A materially incorrect substantive majority counts as FC even when the provided passages support an earlier state. We also assess whether each majority member's own passages support the answer at the requested scope. This support judgment distinguishes correct, complete majorities with adequate support from those with a determinate support failure. Abstentions form no substantive claims. Two questions had no substantive majority and were retained in the full-cohort analysis.
+
+\paragraph{Staleness and annotation.}
+We mark documented staleness when a passage asserts an earlier state that the retained reference sources show had been superseded by the required time. For each majority, we record exposure to that state in assigned passages, citation of those passages using the agent's citation IDs, and reproduction of the earlier state in the answer. A separate human audit sampled eight questions across outcome categories. A second annotator assessed answer equivalence, own-evidence support, and the correctness of their own identified majority without seeing the first annotator's or machine's decisions. We computed agreement before adjudication.
+
+\paragraph{Estimates.}
+The primary rate is FC among substantive majorities. A secondary rate counts FC across all 41 eligible questions, with no-majority cases contributing zero events. We report strata and a U--H difference in percentage points. The 95\% intervals use 10,000 stratified question-family bootstrap draws with replacement, recomputing rate denominators at each draw. Within-stratum resampling keeps the original 21 U and 20 H family counts. Appendix~\ref{app:counts} gives the question-level data behind the estimates.
+
+\section{Results}
+\label{sec:results}
+The run produced three technically valid outputs for each of the 41 questions, comprising 118 substantive answers and five abstentions. A substantive majority formed on 39 questions. Four were materially incorrect (Table~\ref{tab:rates}). Majority formation was similar across strata (20/21 U and 19/20 H), while the four observed FC events all occurred in U. The observed U--H difference for FC among majorities was 20.00 percentage points. The H stratum contained zero FC cases, so its resampled event count was always zero and the variation in the contrast came from U. The intervals are descriptive for this cohort and retrieval configuration.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Measure & All & U & H \\
+\midrule
+Majorities & 39/41 & 20/21 & 19/20 \\
+FC / majority & 4/39 & 4/20 & 0/19 \\
+FC / eligible & 4/41 & 4/21 & 0/20 \\
+\bottomrule
+\end{tabular}
+\caption{Question-level counts by stratum. The primary FC rate is 10.26\% overall (95\% bootstrap interval $[2.50,20.00]$) and 20.00\% in U ($[4.76,38.12]$). The H interval is uninformative. The U--H difference interval is $[4.76,38.12]$ percentage points.}
+\label{tab:rates}
+\end{table}
+
+\paragraph{Shared errors and evidence use.}
+Six questions had documented stale evidence, including all four FC cases. Each of the four false majorities was unanimous, and all three members in each case received and cited passages describing the superseded state they reproduced. In Q04, all three named Brent Pry as Virginia Tech's head football coach. The dated reference identified James Franklin \citep{vt2026}, and the cited evidence described Pry's earlier appointment or coaching tenure. An announced contract term was insufficient to establish that Pry still held the role at the reference time. In Q28, two majority members received and cited passages describing Mark Emmert's earlier status, while all three named Charlie Baker, the correct NCAA president in the frozen reference \citep{ncaa}. In Q27, all three majority members received stale passages and none cited them. These cases motivate recording exposure, citation, and repetition of the old state separately. Appendix~\ref{app:cases} records all six cases.
+
+In Q04, the old-state passage assignments overlapped in pairs, and the three agents cited six distinct passages about Pry's earlier role. The three-way intersection of those citations was empty. The case therefore illustrates agreement on a superseded fact across partly overlapping evidence. In Q28, the two agents that cited the old state cited the same passage and both named the correct president. This contrast separates document overlap from whether the majority answer carries forward the old state.
+
+Among the 35 factually correct majorities, 21 met the own-evidence support criterion for every member and 14 had a determinate support failure. Q27 and Q28 were in the latter category. The corpus and retrieval setup can thus yield both materially wrong agreement and factually correct agreement for which the assigned evidence falls short. In the separate benchmark audit, the original RGB answers for all four FC questions matched the superseded answers. Time-scoped verification makes these failures visible even when a benchmark still lists the earlier fact.
+
+\paragraph{Phase B agreement and adjudication.}
+The annotators agreed on own-evidence support for 12 of 22 items (54.55\%, Cohen's $\kappa=.375$), below the protocol thresholds of 80\% and .60. Seven of ten disagreements paired \emph{insufficient} with \emph{uncertain} for date-specific claims. For example, an earlier appointment is interpretable but may leave tenure at the target date unverified. The adjudication used \emph{insufficient} for an identifiable coverage gap and \emph{uncertain} when ambiguity blocked a judgment. The three other disagreements concerned a rover whose name was established in passages that also mentioned its landing date. All ten effective support labels retained the first-pass labels. The four affected questions retained their first-pass classifications. Q04 was FC, Q18 was reliable agreement, and Q27 and Q39 were unsupported agreements with correct majorities. Phase A separately resolved a disagreement over answer equivalence in Q31, which retained its no-majority classification. Appendix~\ref{app:audit} gives the comparison totals and disposition of the disagreements.
+
+\section{Discussion and Conclusion}
+Agreement between separately run agents can coexist with a time-specific factual error. In the four observed FC cases, the frozen references establish that the shared claims were materially wrong at the requested time, while the received passages, citations, and answer texts document the connection to an earlier state. Q28 illustrates why citation alone cannot establish that an agent reproduced a superseded claim. A majority-level evaluation can make the error visible, and retaining per-agent evidence makes the observed association inspectable.
+
+\section*{Limitations}
+The study covers a 41-question English cohort from RGB, one generation model and one frozen corpus and retrieval configuration. Screening exhausted the eligible update-sensitive families under the study rules. The H stratum's zero observed FC events leave its underlying risk poorly resolved, and the strata differ in content and temporal scope. Natural evidence assignment observes passage use and answer agreement without a paired run removing stale passages. Shared prior knowledge and other aspects of retrieval could contribute to the same errors. Staleness status was unresolved on eight questions with determinate outcome classifications.
+
+The agreement audit deliberately sampled across outcome categories and its 22 support judgments were clustered within eight questions. Low independent agreement limits confidence in the evidence-support rubric beyond the adjudicated observations. The final categories and FC rates reflect the recorded adjudication, and the agreement statistics reflect pre-adjudication labels.
+
+\bibliography{references}
+
+\appendix
+\input{appendix}
+\end{document}
