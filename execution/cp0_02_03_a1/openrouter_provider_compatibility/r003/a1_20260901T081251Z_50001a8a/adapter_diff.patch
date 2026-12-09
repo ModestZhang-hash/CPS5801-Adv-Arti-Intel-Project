@@ -1,0 +1,7 @@
+--- independent-openrouter-a1-r002
++++ independent-openrouter-a1-r003
++catalog identity selects one suffix-free standard id and excludes variants
++base_url=https://openrouter.ai/api/v1
++credential=OPENROUTER_API_KEY only
++metadata header enabled
++provider routing injected through extra_body

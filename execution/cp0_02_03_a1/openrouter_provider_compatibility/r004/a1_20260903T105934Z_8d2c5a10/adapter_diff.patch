@@ -1,0 +1,210 @@
+diff --git a/openrouter_a1.py b/openrouter_a1.py
+--- a/openrouter_a1.py
++++ b/openrouter_a1.py
+@@ -447,16 +447,32 @@ def validate_provider_identity(
+         requested = requested.get("model") or requested.get("id")
+     if requested != requested_model:
+         raise ResponseValidationError("openrouter_metadata.requested differs from request model id")
+-    if "routing_strategy" not in openrouter_metadata:
++    strategy = openrouter_metadata.get("routing_strategy")
++    if strategy is None:
++        strategy = openrouter_metadata.get("strategy")
++    if strategy is None:
+         raise ResponseValidationError("routing strategy evidence is missing")
+-    strategy = openrouter_metadata["routing_strategy"]
+     if not isinstance(strategy, str) or strategy.casefold() != "direct":
+         raise ResponseValidationError("routing strategy is not explicitly direct")
+-    if "fallback" not in openrouter_metadata:
+-        raise ResponseValidationError("fallback evidence is missing")
+-    if openrouter_metadata["fallback"] is not False:
+-        raise ResponseValidationError("provider fallback was observed")
++
++    if "fallback" in openrouter_metadata:
++        if openrouter_metadata["fallback"] is not False:
++            raise ResponseValidationError("provider fallback was observed")
++    else:
++        attempt_number = openrouter_metadata.get("attempt")
++        if type(attempt_number) is not int or attempt_number != 1:
++            raise ResponseValidationError("fallback evidence is missing")
++
+     attempts = openrouter_metadata.get("provider_attempts")
++    if not isinstance(attempts, list):
++        endpoints = openrouter_metadata.get("endpoints")
++        available = endpoints.get("available") if isinstance(endpoints, dict) else None
++        if isinstance(available, list):
++            attempts = [
++                endpoint
++                for endpoint in available
++                if isinstance(endpoint, dict) and endpoint.get("selected") is True
++            ]
+     if not isinstance(attempts, list) or len(attempts) != 1:
+         raise ResponseValidationError("exactly one selected provider attempt is required")
+     attempt = attempts[0]
+@@ -470,6 +486,9 @@ def validate_provider_identity(
+         raise ResponseValidationError("selected provider evidence is missing or not OpenAI")
+     if not isinstance(attempt_provider, str) or attempt_provider.casefold() != "openai":
+         raise ResponseValidationError("provider attempt evidence is missing or not OpenAI")
++    attempt_model = attempt.get("model")
++    if attempt_model is not None and attempt_model != required_canonical_slug:
++        raise ResponseValidationError("selected endpoint model is not the required canonical slug")
+     names = _provider_names({"provider": top_provider, "provider_attempts": attempts})
+     unique = list(dict.fromkeys(names))
+     if any(name.casefold() != "openai" for name in unique):
+diff --git a/run_a1.py b/run_a1.py
+--- a/run_a1.py
++++ b/run_a1.py
+@@ -478,11 +478,27 @@ def validate_run_paths(execution_dir: Path, implementation_dir: Path) -> str:
+ def merged_metadata(response: dict[str, Any], generation: dict[str, Any] | None) -> dict[str, Any]:
+     result: dict[str, Any] = {}
+     embedded = response.get("openrouter_metadata")
+-    if isinstance(embedded, dict):
++    embedded_is_authoritative = isinstance(embedded, dict)
++    if embedded_is_authoritative:
+         result.update(embedded)
++    for key in ("provider", "provider_name"):
++        if key in response:
++            result[key] = response[key]
+     if isinstance(generation, dict):
+         data = generation.get("data", generation)
+         if isinstance(data, dict):
++            identity_keys = {
++                "provider",
++                "provider_name",
++                "model",
++                "model_slug",
++                "permaslug",
++                "provider_attempts",
++                "attempts",
++                "requested",
++                "routing_strategy",
++                "fallback",
++            }
+             for key in (
+                 "provider",
+                 "provider_name",
+@@ -496,7 +512,11 @@ def merged_metadata(response: dict[str, Any], generation: dict[str, Any] | None)
+                 "routing_strategy",
+                 "fallback",
+             ):
+-                if key in data:
++                if (
++                    key in data
++                    and key not in result
++                    and not (embedded_is_authoritative and key in identity_keys)
++                ):
+                     result[key] = data[key]
+     return result
+ 
+diff --git a/tests/test_openrouter_a1.py b/tests/test_openrouter_a1.py
+--- a/tests/test_openrouter_a1.py
++++ b/tests/test_openrouter_a1.py
+@@ -354,6 +354,109 @@ class OpenRouterA1Tests(unittest.TestCase):
+         with self.assertRaises(openrouter_a1.SecretLeakError):
+             scan({"Authorization": "Bearer actual-secret"}, secret="actual-secret")
+ 
++    def test_live_embedded_router_metadata_is_normalized_strictly(self) -> None:
++        import openrouter_a1
++        import run_a1
++
++        response = {
++            "model": "openai/gpt-4.1-mini",
++            "provider": "OpenAI",
++            "openrouter_metadata": {
++                "requested": "openai/gpt-4.1-mini",
++                "strategy": "direct",
++                "attempt": 1,
++                "endpoints": {
++                    "available": [
++                        {
++                            "model": "openai/gpt-4.1-mini-2025-04-14",
++                            "provider": "OpenAI",
++                            "selected": True,
++                        }
++                    ],
++                    "total": 3,
++                },
++            },
++        }
++        metadata = run_a1.merged_metadata(response, None)
++        self.assertEqual("OpenAI", metadata["provider"])
++        identity = openrouter_a1.validate_provider_identity(
++            requested_model="openai/gpt-4.1-mini",
++            required_canonical_slug="openai/gpt-4.1-mini-2025-04-14",
++            response_model=response["model"],
++            openrouter_metadata=metadata,
++        )
++        self.assertEqual(["OpenAI"], identity["providers_observed"])
++        self.assertFalse(identity["fallback_observed"])
++
++        second_attempt = json.loads(json.dumps(metadata))
++        second_attempt["attempt"] = 2
++        with self.assertRaises(openrouter_a1.ResponseValidationError):
++            openrouter_a1.validate_provider_identity(
++                requested_model="openai/gpt-4.1-mini",
++                required_canonical_slug="openai/gpt-4.1-mini-2025-04-14",
++                response_model=response["model"],
++                openrouter_metadata=second_attempt,
++            )
++
++        multiple_selected = json.loads(json.dumps(metadata))
++        multiple_selected["endpoints"]["available"].append(
++            {
++                "model": "openai/gpt-4.1-mini-2025-04-14",
++                "provider": "OpenAI",
++                "selected": True,
++            }
++        )
++        with self.assertRaises(openrouter_a1.ResponseValidationError):
++            openrouter_a1.validate_provider_identity(
++                requested_model="openai/gpt-4.1-mini",
++                required_canonical_slug="openai/gpt-4.1-mini-2025-04-14",
++                response_model=response["model"],
++                openrouter_metadata=multiple_selected,
++            )
++
++    def test_response_routing_evidence_cannot_be_overridden_by_generation(self) -> None:
++        import openrouter_a1
++        import run_a1
++
++        response = {
++            "model": "openai/gpt-4.1-mini",
++            "provider": "Azure",
++            "openrouter_metadata": {
++                "requested": "openai/gpt-4.1-mini",
++                "strategy": "direct",
++                "attempt": 1,
++                "endpoints": {
++                    "available": [
++                        {
++                            "model": "openai/gpt-4.1-mini-2025-04-14",
++                            "provider": "Azure",
++                            "selected": True,
++                        }
++                    ]
++                },
++            },
++        }
++        generation = {
++            "data": {
++                "provider": "OpenAI",
++                "provider_attempts": [{"provider": "OpenAI", "status": "success"}],
++                "fallback": False,
++                "total_cost": "0.001",
++            }
++        }
++        metadata = run_a1.merged_metadata(response, generation)
++        self.assertEqual("Azure", metadata["provider"])
++        self.assertNotIn("provider_attempts", metadata)
++        self.assertNotIn("fallback", metadata)
++        self.assertEqual("0.001", metadata["total_cost"])
++        with self.assertRaises(openrouter_a1.ResponseValidationError):
++            openrouter_a1.validate_provider_identity(
++                requested_model="openai/gpt-4.1-mini",
++                required_canonical_slug="openai/gpt-4.1-mini-2025-04-14",
++                response_model=response["model"],
++                openrouter_metadata=metadata,
++            )
++
+     def test_client_explicitly_disables_sdk_retries(self) -> None:
+         import openrouter_a1
+ 

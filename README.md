@@ -77,3 +77,5 @@ Repeating the full experiment requires the frozen retrieval corpus and index, mo
 
 ## Archived and unconfirmed materials
 - [Superseded versions and byte-identical copies](docs/code-index/deprecated.md)
+
+- [Materials with unconfirmed roles](docs/code-index/unconfirmed.md)

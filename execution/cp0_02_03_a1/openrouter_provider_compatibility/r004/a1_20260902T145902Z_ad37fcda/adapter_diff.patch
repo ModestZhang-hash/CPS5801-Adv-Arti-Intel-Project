@@ -1,0 +1,84 @@
+diff -ruN '--exclude=__pycache__' "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\before/openrouter_a1.py" "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\after/openrouter_a1.py"
+--- "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\before/openrouter_a1.py"	2026-09-02 16:34:37.577262400 +0800
++++ "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\after/openrouter_a1.py"	2026-09-02 21:45:12.088162800 +0800
+@@ -130,8 +130,6 @@
+         "top_p": 1.0,
+         "max_completion_tokens": 200,
+         "n": 1,
+-        "frequency_penalty": 0.0,
+-        "presence_penalty": 0.0,
+         "store": False,
+         "stream": False,
+         "response_format": schema["structured_output"],
+diff -ruN '--exclude=__pycache__' "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\before/tests/test_openrouter_a1.py" "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\after/tests/test_openrouter_a1.py"
+--- "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\before/tests/test_openrouter_a1.py"	2026-09-02 16:34:59.114168300 +0800
++++ "D:\\WKU_CIS\\Advanced Artificial Intelligence\\implementation\\cp0_02_03_a1\\openrouter_provider_compatibility\\r004\\a1_20260902T145902Z_ad37fcda\\after/tests/test_openrouter_a1.py"	2026-09-02 21:45:42.193801400 +0800
+@@ -37,8 +37,6 @@
+                 "top_p": 1.0,
+                 "max_completion_tokens": 200,
+                 "n": 1,
+-                "frequency_penalty": 0.0,
+-                "presence_penalty": 0.0,
+                 "store": False,
+                 "stream": False,
+             },
+@@ -48,13 +46,18 @@
+                 "top_p",
+                 "max_completion_tokens",
+                 "n",
+-                "frequency_penalty",
+-                "presence_penalty",
+                 "store",
+                 "stream",
+             )},
+         )
+-        for forbidden in ("seed", "tools", "plugins", "models"):
++        for forbidden in (
++            "seed",
++            "tools",
++            "plugins",
++            "models",
++            "frequency_penalty",
++            "presence_penalty",
++        ):
+             self.assertNotIn(forbidden, call["request_body"])
+         self.assertEqual(
+             {"X-OpenRouter-Metadata": "enabled"}, call["extra_headers"]
+@@ -245,13 +248,6 @@
+     def test_budget_state_inherits_opening_total_and_admits_normal_path(self) -> None:
+         import openrouter_a1
+ 
+-        ledger = (
+-            openrouter_a1.PROJECT_ROOT
+-            / "execution"
+-            / "natural_rgb_first_formal_cluster"
+-            / "r001"
+-            / "budget_events.jsonl"
+-        )
+         read_budget_state = self.require_function(openrouter_a1, "read_budget_state")
+         estimate_normal_path_cost = self.require_function(
+             openrouter_a1, "estimate_normal_path_cost"
+@@ -260,13 +256,21 @@
+         build_evaluator_call_spec = self.require_function(
+             openrouter_a1, "build_evaluator_call_spec"
+         )
+-        state = read_budget_state(ledger)
++        with tempfile.TemporaryDirectory() as temporary:
++            ledger = Path(temporary) / "budget_events.jsonl"
++            ledger.write_text(
++                '{"event":"BUDGET_INIT","cumulative_settled_usd":0.75}\n'
++                '{"event":"PROVIDER_PREFLIGHT_ATTEMPT_SETTLED",'
++                '"post_event_cumulative_settled_usd":1.25}\n',
++                encoding="utf-8",
++            )
++            state = read_budget_state(ledger)
+         estimate = estimate_normal_path_cost(
+             openrouter_a1.build_generator_call_spec()["request_body"],
+             build_evaluator_call_spec("LANTERN")["request_body"],
+         )
+ 
+-        self.assertEqual(Decimal("0"), state["opening_cumulative_usd"])
++        self.assertEqual(Decimal("1.25"), state["opening_cumulative_usd"])
+         self.assertEqual(64, len(state["opening_ledger_sha256"]))
+         self.assertLessEqual(estimate, Decimal("0.02"))
+         admission = admit_budget(

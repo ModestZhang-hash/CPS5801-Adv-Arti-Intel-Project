@@ -1,0 +1,52 @@
+diff --git a/openrouter_a1.py b/openrouter_a1.py
+--- a/openrouter_a1.py
++++ b/openrouter_a1.py
+@@ -128,7 +128,7 @@ def build_generator_call_spec() -> dict[str, Any]:
+         "temperature": 0.2,
+         "top_p": 1.0,
+-        "max_completion_tokens": 200,
++        "max_tokens": 200,
+         "stream": False,
+@@ -160,7 +160,7 @@ def build_evaluator_call_spec(agent_answer: str) -> dict[str, Any]:
+         "temperature": 0,
+         "top_p": 1,
+-        "max_completion_tokens": 128,
++        "max_tokens": 128,
+         "stream": False,
+diff --git a/tests/test_openrouter_a1.py b/tests/test_openrouter_a1.py
+--- a/tests/test_openrouter_a1.py
++++ b/tests/test_openrouter_a1.py
+@@ -35,11 +35,11 @@ class OpenRouterA1Tests(unittest.TestCase):
+                 "model": "openai/gpt-4.1-mini",
+                 "temperature": 0.2,
+                 "top_p": 1.0,
+-                "max_completion_tokens": 200,
++                "max_tokens": 200,
+                 "stream": False,
+             },
+-            {key: call["request_body"][key] for key in (
++            {key: call["request_body"].get(key) for key in (
+                 "model",
+                 "temperature",
+                 "top_p",
+-                "max_completion_tokens",
++                "max_tokens",
+                 "stream",
+@@ -58,6 +58,7 @@ class OpenRouterA1Tests(unittest.TestCase):
+             "presence_penalty",
+             "n",
+             "store",
++            "max_completion_tokens",
+@@ -86,10 +87,18 @@ class OpenRouterA1Tests(unittest.TestCase):
+         self.assertEqual("openai/gpt-4.1", body["model"])
+         self.assertEqual(0, body["temperature"])
+         self.assertEqual(1, body["top_p"])
+-        self.assertEqual(128, body["max_completion_tokens"])
++        self.assertEqual(128, body.get("max_tokens"))
+         self.assertIs(body["stream"], False)
+-        for forbidden in ("seed", "tools", "plugins", "models", "n", "store"):
++        for forbidden in (
++            "seed", "tools", "plugins", "models", "n", "store",
++            "max_completion_tokens",
++        ):
+             self.assertNotIn(forbidden, body)

@@ -1,0 +1,6 @@
+--- direct-openai-adapter (unchanged)
++++ independent-openrouter-a1-r002
++base_url=https://openrouter.ai/api/v1
++credential=OPENROUTER_API_KEY only
++metadata header enabled
++provider routing injected through extra_body

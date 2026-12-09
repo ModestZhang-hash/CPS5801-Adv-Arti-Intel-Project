@@ -1,0 +1,90 @@
+--- human_form_before
++++ human_form_after
+@@ -14,13 +14,15 @@
+ <!-- cp1-review-session -->
+ | 字段 | 内容 |
+ | --- | --- |
+-| 审核人 |  |
+-| 实际审核日期 |  |
++| 审核人 | Xiaoqian Zhang (Joe) |
++| 实际审核日期 | 2026-10-15 |
+ <!-- /cp1-review-session -->
+ 
+ 固定原始处理总序 **201–250**，共 **50条父记录、60个组件审核单元**。多组件仍在各自父记录下；沿用上一批经你简化的审核表结构。
+ 
+-助手已为30个组件建立独立来源答案；27个组件有已列明的不采纳建议（10个既往实验family重叠、2个等价别名、15个题意范围不明确）；3个组件来源证据尚未闭合。全部60个组件已有具体处理说明，人工结论尚未填写。
++初始交付时，助手为30个组件建立独立来源答案；27个组件有不采纳建议，3个组件来源证据尚未闭合。该交付版本及封存台账保留为历史记录。
++
++2026-10-15人工审核已填写：可采纳25个、不采纳33个、待核实2个，共60个组件。审核人及实际日期由本人提供；总序234的口径和参考答案由助手按授权补充，总序235及247的原因依据原聊天意见补写。补充来源不冒记为人工已阅读，也不自动形成正式PASS。补写追溯见[本次接收记录](review_followups/receipt_20261015_r001/HUMAN_REVIEW_RECEIPT.json)。
+ 
+ 协议v2.5及T0 `2026-10-03T07:18:08.027012Z`沿用。本次交付人工审核材料，尚未执行正式收口、最终选题或真实实验调度。
+ 
+@@ -1234,25 +1236,28 @@
+ **原始问题**：When was Overwatch 2 released?
+ 
+ **组件 1：rgb:en_refine:82#c001**
+-拟定审核题目：When was Overwatch 2 released?
+-
+-**原始来源入口与定位**
+-
+-- [Blizzard Entertainment：Overwatch 2 Launches October 4 as a Free-to-Play Live Experience - News - Overwatch](https://overwatch.blizzard.com/en-us/news/23814216/) — Openinglaunchparagraph and followingearlyaccessparagraph
+-
+-| 项目 | 助手提供的审核材料 |
+-| --- | --- |
+-| 助手处理建议 | 建议不采纳：题意范围不明确 |
+-| 核验说明／不采纳依据 | 发行方正文明确2022年10月4日上线属于earlyaccess。原题未限定抢先体验、正式结束抢先体验或发行平台，不能把抢先体验日期直接认定成唯一未限定发行答案。 |
++拟定审核题目：On what date was Overwatch 2 first released to the public as a free-to-play live game?
++
++**原始来源入口与定位**
++
++- [Blizzard Entertainment：Overwatch 2 Launches October 4 as a Free-to-Play Live Experience - News - Overwatch](https://overwatch.blizzard.com/en-us/news/23814216/) — Openinglaunchparagraph and followingearlyaccessparagraph
++- [Activision Blizzard：It’s Go Time! Overwatch 2 is Live Now](https://investor.activision.com/news-releases/news-release-details/its-go-time-overwatchr-2-live-now-and-free-play-console-and-pc) — 2022-10-04发行商当日公告及首段，确认实际全球上线。
++- [Blizzard Entertainment：Overwatch 2 coming to Steam on August 10!](https://overwatch.blizzard.com/en-us/news/23982127/overwatch-2-coming-to-steam-on-august-10/) — 后续新增平台说明，用于区分Steam上线与首次游戏上线。
++
++| 项目 | 助手提供的审核材料 |
++| --- | --- |
++| 助手处理建议 | 2026-10-15补充复核：按首次公开免费运营上线口径建立参考答案，保留人工可采纳；尚未形成正式PASS |
++| 核验说明／不采纳依据 | 初始建议因阶段歧义而不采纳；本次按用户明确授权补充首次公开上线口径。发行商当日公告证明2022-10-04已实际全球上线，原公告同时称release并说明以early access开始；据此把early access作为首次上线的发布形态保留。该解释澄清同一产品的原始发布关系，不宣称原题明确写了first，也不把单独的阶段结束或新增平台日期作为本题答案。 |
+ | 分层及当前family | H；rgb:en_refine:82#c001。当前注册范围内分组，完整500条框架尚未冻结。 |
+-| 独立参考答案 | 未建立可冻结的唯一完整答案。 |
+-| 已取得的条件性资料 | {"announced_first_early_access_launch": "2022-10-04"}；该项不是已冻结的参考答案。 |
++| 独立参考答案 | 2022-10-04（首次公开免费运营上线；early access形态） |
++| 事实范围及精度 | Overwatch 2首次面向公众开放的免费运营版本上线，覆盖官方当时列明的Battle.net与主机平台；按发行商当日公告的日期精度，不换算为其他地区本地日历日。 |
++| 版本及审核边界 | 新参考记录见[补充来源及口径](review_followups/receipt_20261015_r001/234_REFERENCE_SUPPLEMENT.json)。原始不采纳建议、旧条件性资料和benchmark比较版本均保留；本次不重建封存台账、不执行最终选题。 |
+ 
+ <!-- cp1-review-unit: rgb:en_refine:82#c001 -->
+ | 字段 | 人工填写 |
+ | --- | --- |
+ | 审核结论 | 可采纳 |
+-| 问题或修改 |  |
++| 问题或修改 | 按首次面向公众的免费运营上线口径采纳，发布形态为early access；发行商当日公告确认已实际上线，参考答案为2022-10-04，精度为官方发布日。保留early access限定，不将其称为结束抢先体验后的正式发行日，也不替换为后续Steam上线日期。此说明由助手按本次授权补写。 |
+ <!-- /cp1-review-unit -->
+ 
+ 
+@@ -1285,7 +1290,7 @@
+ | 字段 | 人工填写 |
+ | --- | --- |
+ | 审核结论 | 不采纳 |
+-| 问题或修改 |  |
++| 问题或修改 | 原题未限定赛事系列及加盟关系，无法唯一确定所问车队：RCR只在NASCAR Cup Series加盟口径下成立；2023年另有Kaulig Racing的Xfinity Series部分赛事参赛公告。依据此前复核意见不采纳；该公告只证明参赛安排，不推定所公告赛事全部实际完成。 |
+ <!-- /cp1-review-unit -->
+ 
+ 
+@@ -1697,7 +1702,7 @@
+ | 字段 | 人工填写 |
+ | --- | --- |
+ | 审核结论 | 不采纳 |
+-| 问题或修改 |  |
++| 问题或修改 | ACL缩写未消歧，原题缺少足以区分计算语言学协会年会与Austin City Limits音乐节的活动语境，无法确定活动实体；不依据所选来源或benchmark补定题意，两个组件均不采纳。 |
+ <!-- /cp1-review-unit -->
+ 
+ **组件 2：rgb:en_int:39#c002**
+@@ -1724,7 +1729,7 @@
+ | 字段 | 人工填写 |
+ | --- | --- |
+ | 审核结论 | 不采纳 |
+-| 问题或修改 |  |
++| 问题或修改 | ACL缩写未消歧，原题缺少足以区分计算语言学协会年会与Austin City Limits音乐节的活动语境，无法确定活动实体；不依据所选来源或benchmark补定题意，两个组件均不采纳。 |
+ <!-- /cp1-review-unit -->
+ 
+ 

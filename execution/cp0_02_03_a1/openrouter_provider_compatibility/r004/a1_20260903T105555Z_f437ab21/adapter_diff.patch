@@ -1,0 +1,39 @@
+diff --git a/run_a1.py b/run_a1.py
+--- a/run_a1.py
++++ b/run_a1.py
+@@ -669,7 +669,7 @@ def dispatch_role(
+             if raw.status_code < 200 or raw.status_code >= 300:
+                 raise RawHTTPStatusError(raw)
+             response_received = True
+-            response = raw.json()
++            response = raw.http_response.json()
+             response_name = (
+                 "sanitized_generator_response.json"
+                 if role == "generator"
+diff --git a/tests/test_openrouter_a1.py b/tests/test_openrouter_a1.py
+--- a/tests/test_openrouter_a1.py
++++ b/tests/test_openrouter_a1.py
+@@ -664,19 +664,17 @@ class OpenRouterA1Tests(unittest.TestCase):
+-    def test_malformed_http_200_response_is_still_settled(self) -> None:
++    def test_legacy_raw_http_response_json_is_used_and_http_200_is_settled(self) -> None:
+         import openrouter_a1
+         import run_a1
+ 
+         class Raw:
+             status_code = 200
++            http_response = SimpleNamespace(json=lambda: [])
+ 
+             def parse(self, *, to):
+                 raise ValueError("SDK model parser must not be used for gateway JSON")
+-
+-            def json(self):
+-                return []
+@@ -718,7 +716,10 @@ class OpenRouterA1Tests(unittest.TestCase):
+             except run_a1.StopGate as exc:
+-                self.fail(f"HTTP 200 gateway JSON was misclassified as transport failure: {exc}")
++                self.fail(
++                    "LegacyAPIResponse HTTP 200 JSON was misclassified as "
++                    f"transport failure: {exc}"
++                )
+             self.assertTrue((root / "attempts" / "attempt_001_generator.json").is_file())
+

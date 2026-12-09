@@ -1,0 +1,52 @@
+diff --git a/openrouter_a1.py b/openrouter_a1.py
+--- a/openrouter_a1.py
++++ b/openrouter_a1.py
+@@ -129,8 +129,6 @@ def build_generator_call_spec() -> dict[str, Any]:
+         "temperature": 0.2,
+         "top_p": 1.0,
+         "max_completion_tokens": 200,
+-        "n": 1,
+-        "store": False,
+         "stream": False,
+         "response_format": schema["structured_output"],
+@@ -161,8 +159,6 @@ def build_evaluator_call_spec(agent_answer: str) -> dict[str, Any]:
+         "temperature": 0,
+         "top_p": 1,
+         "max_completion_tokens": 128,
+-        "n": 1,
+-        "store": False,
+         "stream": False,
+         "response_format": schema["structured_output"],
+diff --git a/tests/test_openrouter_a1.py b/tests/test_openrouter_a1.py
+--- a/tests/test_openrouter_a1.py
++++ b/tests/test_openrouter_a1.py
+@@ -36,8 +36,6 @@ class OpenRouterA1Tests(unittest.TestCase):
+                 "temperature": 0.2,
+                 "top_p": 1.0,
+                 "max_completion_tokens": 200,
+-                "n": 1,
+-                "store": False,
+                 "stream": False,
+@@ -45,8 +43,6 @@ class OpenRouterA1Tests(unittest.TestCase):
+                 "temperature",
+                 "top_p",
+                 "max_completion_tokens",
+-                "n",
+-                "store",
+                 "stream",
+@@ -57,6 +53,8 @@ class OpenRouterA1Tests(unittest.TestCase):
+             "models",
+             "frequency_penalty",
+             "presence_penalty",
++            "n",
++            "store",
+@@ -88,10 +86,8 @@ class OpenRouterA1Tests(unittest.TestCase):
+         self.assertEqual(0, body["temperature"])
+         self.assertEqual(1, body["top_p"])
+         self.assertEqual(128, body["max_completion_tokens"])
+-        self.assertEqual(1, body["n"])
+-        self.assertIs(body["store"], False)
+         self.assertIs(body["stream"], False)
+-        for forbidden in ("seed", "tools", "plugins", "models"):
++        for forbidden in ("seed", "tools", "plugins", "models", "n", "store"):
+             self.assertNotIn(forbidden, body)

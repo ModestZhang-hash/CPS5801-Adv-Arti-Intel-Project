@@ -1,0 +1,15 @@
+--- verified_2026-09-28
++++ current_2026-10-03
+@@ -7,7 +7,11 @@
+ 
+ ## 1. Research question, authority and sequence
+ 
+-The primary research question is: **Among eligible observations that form a valid substantive majority under the specified natural-retrieval system, how often is that majority factually wrong?** The secondary question is how often false consensus occurs across all strictly analyzable observations, including determinate no-majority and abstention outcomes. Report consensus formation alongside both rates. These are probabilities within the declared sampling frame, analysis restrictions and retrieval condition; they are not estimates for all real-world questions or all multi-agent systems.
++The primary research question is: 
++
++**Among eligible observations that form a valid substantive majority under the specified natural-retrieval system, how often is that majority factually wrong?** 
++
++The secondary question is how often false consensus occurs across all strictly analyzable observations, including determinate no-majority and abstention outcomes. Report consensus formation alongside both rates. These are probabilities within the declared sampling frame, analysis restrictions and retrieval condition; they are not estimates for all real-world questions or all multi-agent systems.
+ 
+ The project owner's latest discussion decision makes agreement-conditional FC the primary measure and unconditional FC the secondary measure. This reverses the priority in v2.4; it does not change any historical classification. The working mechanism to examine remains temporal staleness: evidence can describe a previously valid state while the question requires a later state. Sampling must allow this hypothesis to fail.
+ 

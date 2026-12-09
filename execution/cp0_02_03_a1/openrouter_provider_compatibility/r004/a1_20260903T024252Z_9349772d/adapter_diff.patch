@@ -1,0 +1,62 @@
+diff --git a/run_a1.py b/run_a1.py
+--- a/run_a1.py
++++ b/run_a1.py
+@@ -668,8 +668,8 @@ def dispatch_role(
+             )
+             if raw.status_code < 200 or raw.status_code >= 300:
+                 raise RawHTTPStatusError(raw)
+-            response = raw.parse(to=dict)
+             response_received = True
++            response = raw.json()
+             response_name = (
+                 "sanitized_generator_response.json"
+                 if role == "generator"
+diff --git a/tests/test_openrouter_a1.py b/tests/test_openrouter_a1.py
+--- a/tests/test_openrouter_a1.py
++++ b/tests/test_openrouter_a1.py
+@@ -672,6 +672,9 @@ class OpenRouterA1Tests(unittest.TestCase):
+             status_code = 200
+ 
+             def parse(self, *, to):
++                raise ValueError("SDK model parser must not be used for gateway JSON")
++
++            def json(self):
+                 return []
+ 
+         class Create:
+@@ -700,19 +703,22 @@ class OpenRouterA1Tests(unittest.TestCase):
+                 "current_hash": ledger_hash,
+                 "attempt_events_appended": 0,
+             }
+-            with self.assertRaises(openrouter_a1.ResponseValidationError):
+-                run_a1.dispatch_role(
+-                    client=client,
+-                    call=openrouter_a1.build_generator_call_spec(),
+-                    role="generator",
+-                    required_canonical_slug=openrouter_a1.GENERATOR_CANONICAL_SLUG,
+-                    execution_dir=root,
+-                    ledger=ledger,
+-                    run_id="a1_test_deadbeef",
+-                    counters={"attempts": 0, "retry_used": False},
+-                    ledger_state=state,
+-                    secret="safe-secret",
+-                )
++            try:
++                with self.assertRaises(openrouter_a1.ResponseValidationError):
++                    run_a1.dispatch_role(
++                        client=client,
++                        call=openrouter_a1.build_generator_call_spec(),
++                        role="generator",
++                        required_canonical_slug=openrouter_a1.GENERATOR_CANONICAL_SLUG,
++                        execution_dir=root,
++                        ledger=ledger,
++                        run_id="a1_test_deadbeef",
++                        counters={"attempts": 0, "retry_used": False},
++                        ledger_state=state,
++                        secret="safe-secret",
++                    )
++            except run_a1.StopGate as exc:
++                self.fail(f"HTTP 200 gateway JSON was misclassified as transport failure: {exc}")
+             self.assertTrue((root / "attempts" / "attempt_001_generator.json").is_file())
+             self.assertEqual(1, len(run_a1.read_jsonl(root / "openrouter_cost_events.jsonl")))
+             self.assertEqual(1, run_a1._ledger_attempt_count(ledger, "a1_test_deadbeef"))
