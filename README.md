@@ -1,4 +1,4 @@
-﻿# Advanced Artificial Intelligence — CP1
+# Advanced Artificial Intelligence — CP1
 
 **Staleness-Associated False Consensus in Homogeneous Retrieval-Augmented Question Answering**
 
@@ -6,7 +6,7 @@ When three runs of the same language model answer a question using retrieved evi
 
 Of the 39 questions that produced a substantive majority, **4 produced false consensus (10.26%)**. All four involved update-sensitive facts. In each case, all three runs received and cited passages describing the same superseded state that appeared in their answers.
 
-[Academic report (PDF)](reports/CP1_RGB_Academic_Report_2026-11-18_r004.pdf) · [Detailed results for all 41 questions](reports/CP1_41_Question_Results_Report_2026-11-18_EN.md) · [Final presentation (PowerPoint)](reports/CP1_Final_Presentation_EN_r002.pptx)
+[Academic report (PDF)](reports/CP1_RGB_Academic_Report_r005.pdf) · [Detailed results for all 41 questions](reports/CP1_41_Question_Results_Report_2026-11-18_EN.md) · [Final presentation (PowerPoint)](reports/Final_Presentation.pptx) · [Literature review (PDF)](reports/Literature_Review_EN.pdf)
 
 ## Study design and completed work
 
