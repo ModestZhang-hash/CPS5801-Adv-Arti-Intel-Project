@@ -74,3 +74,6 @@ A fresh clone provides the reports, code indexes, and selected implementations f
 The aggregate recomputation script uses **NumPy 2.3.5** and reads two derived tables, `question_outcomes.csv` and `phase_b_pairs.csv`, from the script’s directory. These tables are retained in the local research workspace and are required to run the script. The independent agreement analysis also relies on frozen first-pass labels and the independent annotation returns.
 
 Repeating the full experiment requires the frozen retrieval corpus and index, model and provider configuration, and the Windows role-isolation environment. Some evidence links in the detailed results report point to records retained in the original research workspace.
+
+## Archived and unconfirmed materials
+- [Superseded versions and byte-identical copies](docs/code-index/deprecated.md)

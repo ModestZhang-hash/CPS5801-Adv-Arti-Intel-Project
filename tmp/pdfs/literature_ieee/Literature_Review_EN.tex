@@ -1,0 +1,125 @@
+\documentclass[11pt,conference]{IEEEtran}
+\usepackage{iftex}
+\ifPDFTeX
+  \renewcommand{\ttdefault}{cmtt}
+\fi
+\ifXeTeX
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes-regular.otf}[
+    BoldFont=texgyretermes-bold.otf,
+    ItalicFont=texgyretermes-italic.otf,
+    BoldItalicFont=texgyretermes-bolditalic.otf]
+\fi
+\usepackage{cite}
+\usepackage{array,booktabs,tabularx}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\hypersetup{pdftitle={False Consensus in Retrieval-Augmented Question Answering: A Literature Review},
+pdfauthor={Xiaoqian Zhang and Yue Hou},pdfsubject={Agreement, evidence support, and temporal validity in question answering},
+pdfkeywords={retrieval-augmented generation, false consensus, temporal validity, citation support}}
+\begin{document}
+\title{False Consensus in Retrieval-Augmented Question Answering: A Literature Review}
+\author{\IEEEauthorblockN{1365436 Xiaoqian Zhang \qquad 1365429 Yue Hou}
+\IEEEauthorblockA{\textit{Department of Computer Information System, Wenzhou-Kean University}}}
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+\raggedbottom
+
+\section{Introduction}
+An appointment announcement can settle who became head coach on a particular date. Years later, the same announcement may appear in a search for the team's current coach. If three agents cite accounts of the appointment and give the same name, their answers agree and their citations are relevant. Yet the appointment could have ended before the date in the question. Establishing what happened requires a reference that covers that date. Establishing why the answers appeared credible requires a separate examination of the passages available to each agent.
+
+Retrieval-augmented generation (RAG) makes external passages available to a language model when it answers a question \cite{lewis}. The setting considered here has three agents using the same model and retrieval corpus. Each receives its own set of passages and answers separately. We use \emph{false consensus} for a majority of materially equivalent answers that makes a factual error about the entity, event, or time specified in the question. This definition accommodates answers that use different wording for the same claim. It also covers an error that all three agents repeat consistently.
+
+This review examines ten studies drawn from the research proposal and final report. They offer different ways to assess the coach example. Work on grounding asks what a passage supports. Research on consistency asks what can be inferred when outputs agree. Research on temporal knowledge asks which version of a fact applies. Their findings concern different units of analysis, from a cited statement or a pair of answers to a question with a substantive majority. The present study connects these observations to examine how often a majority is wrong and which members cite the earlier state that they reproduce.
+
+\section{Evidence Support in Retrieval-Augmented Generation}
+\subsection{Retrieving information and testing its use}
+Lewis et al. combined a neural retriever over a dense index of Wikipedia passages with a sequence-to-sequence generator \cite{lewis}. For a given input, the model assigns probabilities to retrieved passages and combines predictions conditioned on them. This architecture improved performance on open-domain question answering and gave the generator access to facts beyond its trained parameters. It also makes the retrieved passage available for inspection. A high retrieval score establishes that the text is a plausible match for the query. A search for a coach by team and job title, for example, has good reason to retrieve a detailed appointment announcement regardless of how long the coach remained in office.
+
+Chen et al. tested what happens after retrieval by constructing the bilingual Retrieval-Augmented Generation Benchmark (RGB) \cite{chen}. Its tasks vary what the documents allow the model to do: identify useful information among distractors, decline to answer when the evidence is inadequate, combine facts across passages, or resist misleading counterfactual content. The authors found that models could use relevant information yet still struggle to reject questions with insufficient evidence and could be misled by false passages. RGB supplies the question source for the present study. Its distinction between missing and misleading evidence matters here because an accurate account of an earlier event can be both relevant to the subject and insufficient for the requested date.
+
+\subsection{Evaluating a claim against its evidence}
+Es et al. developed RAGAS to assess a RAG system when a reference answer is unavailable \cite{es}. For its faithfulness measure, a language model decomposes an answer into statements and checks which ones follow from the supplied context. The fraction supported estimates how much of the response can be justified from that context. Answer relevance and context relevance are assessed separately. This decomposition helps identify an unsupported step even when the response is broadly on topic. Its interpretation depends on preserving the whole proposition. ``Was appointed in 2021'' and ``held office in 2026'' require different evidence, even though their subject and job title are identical.
+
+Gao et al. made the citation itself an object of evaluation in ALCE \cite{gao}. They used a natural language inference model to test whether the passages attached to a statement jointly entail it. Citation recall measures coverage of the generated statements. Citation precision assesses whether individual citations contribute support. ALCE evaluates answer correctness on a separate dimension, so an accurate answer can still receive a poor citation judgment. This is especially relevant when a reader can inspect citations but cannot readily verify the answer against an external source.
+
+RAGAS examines the supplied context, whereas ALCE can ask which particular citations support a sentence. Extending either judgment to a group of agents requires retaining who saw and cited each passage. Suppose one agent receives an account of a coach's departure while two receive only earlier appointment reports. Pooling their passages would give a reviewer evidence unavailable to two of the respondents. To evaluate a shared answer fairly, the unit of evidence assessment must remain the individual agent and its own passages, even when correctness is judged once for the entire majority.
+
+\section{Answer Agreement and Shared Errors}
+\subsection{Agreement as a decision rule and a factuality signal}
+Wang et al. used self-consistency to select an answer from several sampled reasoning paths \cite{wang}. Each path yields a final answer, and aggregation favors the answer reached most frequently. On arithmetic and commonsense reasoning tasks, this procedure improved accuracy over greedy decoding. A correct answer can emerge through several routes even when one sampled route includes a mistake. The evaluation measures average performance of this decision rule across tasks. To assess a particular majority on a factual question, one also needs to know whether its members shared an erroneous premise, such as a source that still describes a previous officeholder.
+
+Manakul et al. used agreement for a different decision in SelfCheckGPT \cite{manakul}. They generated additional passages with the same model and prompt, then estimated how consistently those passages supported sentences in the original response. They evaluated factuality against human sentence judgments on generated biographical passages about people from WikiBio. The method makes inconsistency observable using black-box access to the model, without requiring an external fact database. A sentence that repeatedly conflicts with other samples can consequently be flagged for review.
+
+The difficult case for a consistency signal is a stable error. If repeated samples name the same former officeholder, there need be no disagreement for the method to detect. The present study retains the shared-model setting but varies the evidence assigned to each agent and introduces a time-scoped reference withheld from the agents. Even unanimous outputs can then be graded as false. SelfCheckGPT asks whether other samples cast doubt on a generated statement, while the present study asks how often an agreed claim is materially wrong and whether its members cite the same superseded state.
+
+\begin{table*}[t]
+\caption{How Prior Studies Relate Agreement, Evidence, and Error}
+\label{tab:comparisons}
+\centering\small
+\renewcommand{\arraystretch}{1.17}
+\begin{tabularx}{\textwidth}{@{}p{0.16\textwidth}p{0.36\textwidth}X@{}}
+\toprule
+Study & Observation or comparison & Question left open for a majority answer \\
+\midrule
+ALCE \cite{gao} & A statement and its cited passages, with answer correctness assessed separately. & Which majority members could support the dated claim from the evidence each actually received? \\
+SelfCheckGPT \cite{manakul} & A generated sentence and further samples from the same model and prompt. & Would a repeated claim survive an external check at the target time? \\
+Kim et al. \cite{kim} & Agreement on the same option among pairs that both erred. & How often is an open-ended answer wrong among questions on which a majority forms? \\
+HoH \cite{ouyang} & Individual responses under evidence conditions that distinguish current and superseded states. & Which members of a naturally formed majority cite and reproduce a superseded state? \\
+Xie et al. \cite{xie} & Responses to controlled changes in the content or presentation of competing evidence. & What association can be documented when the original passages are observed as retrieved? \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{The denominator in a shared-error claim}
+Kim et al. examined pairs of models on multiple-choice tasks \cite{kim}. Among questions both models answered incorrectly, they calculated how often the pair selected the same wrong option. On one leaderboard, pairs agreed on roughly 60\% of their joint errors. This result identifies a limitation of treating model outputs as independent confirmations. It also illustrates why a rate requires its denominator. The probability that two answers match \emph{given that both are wrong} cannot be read as the probability that a majority is wrong \emph{given that it formed}.
+
+The latter probability requires both correct and wrong majorities in the denominator. Free-text questions also introduce a measurement decision that fixed options settle in advance. Two agents may use a surname and a full name for the same person, or supply the same date for two different events. The reviewer must establish material equivalence before consulting the reference. If agreement is defined after correctness is known, a pair of equivalent wrong answers can disappear precisely where the evaluation is meant to detect it.
+
+\section{Temporal Validity and Conflicting Evidence}
+\subsection{Updating the reference and identifying superseded evidence}
+Vu et al. developed FreshQA to evaluate questions about facts that change at different rates, alongside questions containing false premises \cite{vu}. Their FreshPrompt method incorporates search results into the prompt. Human evaluation showed improved accuracy over answering without search, including on questions that require recent knowledge. The experiment addresses whether access to newly available information helps an individual response. It also shows why the date of the reference is part of the evaluation. A change of coach should update the answer to a present-tense question but leaves the answer to a question about a specified past season intact.
+
+Ouyang et al. addressed what happens when older material remains retrievable alongside its replacement \cite{ouyang}. Their HoH benchmark uses Wikipedia revisions to associate earlier and current answers with evidence for each state. This permits a comparison between retrieving current relevant evidence alone and retrieving both current and outdated evidence. Generation performance was worse in the mixed condition. The paired versions supply evidence that a particular claim was superseded. Simply labeling every old document stale would also classify accurate accounts of completed events as outdated.
+
+HoH is the closest temporal comparison in this review. It exposes a generator to identifiable evidence conditions and evaluates its answer. In a panel, even a wrong majority does not imply that all its members encountered the same passage or cited the same version of a fact. Different articles can describe the same earlier state, and one article can contain both historical and current material. Tracking the state each answer reproduces, alongside the identity of its cited passages, makes it possible to distinguish these cases.
+
+\subsection{Controlled conflicts and naturally retrieved passages}
+Xie et al. elicited a model's initial answer and supplied text supporting that answer or a competing one \cite{xie}. They varied the mix, order, and quantity of evidence. Coherent contrary evidence could shift a response. When competing accounts appeared together, models often favored material consistent with their initial answer. Changing the evidence for the same question makes it possible to compare responses under different inputs. The experiment identifies sensitivity to a change in context even when the model's stored knowledge remains fixed.
+
+In an observational retrieval run, a citation records that an agent referred to a passage. It does not reveal what answer that agent would have produced had the passage been replaced. The distinction is material for a homogeneous panel because several instances can reproduce an earlier fact through shared model knowledge as well as overlapping retrieval. Table~\ref{tab:comparisons} summarizes the specific inferences that the closest designs allow.
+
+
+
+\section{Research Gap and Contribution of the Present Study}
+\subsection{A question-level outcome with member-level evidence}
+The reviewed studies establish that externally grounded answers can have incomplete citation support, that different respondents can share an error, and that changing the evidence can change an individual response. The unresolved issue at their intersection is how to assess an \emph{observed majority} under naturally retrieved evidence. A vote count discards the passages. A citation score for one response discards the vote. A temporal label on a retrieved passage establishes neither that a majority member cited it nor that its answer reproduced the superseded fact. Linking these observations for the same question gives the study its specific contribution.
+
+The research proposal envisaged an evidence-aware detector and matched interventions to test retrieval attribution \cite{proposal}. The completed study addressed the preceding observational question \cite{report}. It drew 21 update-sensitive and 20 fixed historical questions from RGB. Three noncommunicating instances of GPT-4.1 mini each received five passages sampled separately from the same top-20 retrieval pool. Draws could overlap. Present-state claims had a frozen reference instant on October 3, 2026 (UTC), and historical claims retained the event or period specified in the question. The agents had no access to the verified references or one another's responses.
+
+The evaluation first grouped free-text answers by meaning. At least two agents had to assert materially equivalent claims to form a substantive majority. An abstention supplied no vote for a substantive answer. The reviewer graded the majority against the verified reference, evaluated support for each member's answer using only its own passages, and checked which members cited and reproduced a documented earlier state. This ordering distinguishes a correct majority whose evidence is too weak from a false majority that cites accounts of a genuinely superseded fact.
+
+\subsection{What the joint evaluation establishes}
+Four of the 39 substantive majorities were materially wrong (10.26\%). All four occurred among the 20 update-sensitive majorities. Every member of those four majorities cited evidence describing the superseded state it reproduced. Two other questions with documented stale evidence had correct majorities \cite{report}. Passage staleness therefore cannot, by itself, identify a false majority.
+
+The Virginia Tech coaching question illustrates the separate judgments. The three agents named Brent Pry, while the verified reference identified James Franklin at the target time. Earlier reporting supported Pry's appointment but left his tenure at the later date unestablished. This boundary also proved difficult for human reviewers. In an eight-question blind audit, the reviewers agreed before adjudication on 12 of 22 judgments of support from an agent's own evidence (54.55\%, nominal Cohen's $\kappa=0.375$) \cite{report}. The comparison against the dated reference establishes the majority error. The citation trace shows which members reproduced the earlier state. Establishing whether changing the passages would have prevented that error would require a matched intervention of the kind contemplated in the proposal.
+
+
+\newcommand{\enquote}[1]{\textquotedblleft#1\textquotedblright}
+\begin{thebibliography}{12}
+\bibitem{lewis} P. Lewis et al., \href{https://papers.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html}{\enquote{Retrieval-augmented generation for knowledge-intensive NLP tasks,}} in \emph{Advances in Neural Information Processing Systems}, vol. 33, 2020, pp. 9459--9474.
+\bibitem{chen} J. Chen, H. Lin, X. Han, and L. Sun, \href{https://doi.org/10.1609/aaai.v38i16.29728}{\enquote{Benchmarking large language models in retrieval-augmented generation,}} in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol. 38, 2024, pp. 17754--17762.
+\bibitem{es} S. Es, J. James, L. Espinosa Anke, and S. Schockaert, \href{https://aclanthology.org/2024.eacl-demo.16/}{\enquote{RAGAS: Automated evaluation of retrieval augmented generation,}} in \emph{Proc. EACL: System Demonstrations}, 2024, pp. 150--158.
+\bibitem{gao} T. Gao, H. Yen, J. Yu, and D. Chen, \href{https://aclanthology.org/2023.emnlp-main.398/}{\enquote{Enabling large language models to generate text with citations,}} in \emph{Proc. EMNLP}, 2023, pp. 6465--6488.
+\bibitem{wang} X. Wang et al., \href{https://openreview.net/forum?id=1PL1NIMMrw}{\enquote{Self-consistency improves chain of thought reasoning in language models,}} in \emph{Proc. ICLR}, 2023.
+\bibitem{manakul} P. Manakul, A. Liusie, and M. J. F. Gales, \href{https://aclanthology.org/2023.emnlp-main.557/}{\enquote{SelfCheckGPT: Zero-resource black-box hallucination detection for generative large language models,}} in \emph{Proc. EMNLP}, 2023, pp. 9004--9017.
+\bibitem{kim} E. M. Kim, A. Garg, K. Peng, and N. Garg, \href{https://proceedings.mlr.press/v267/kim25e.html}{\enquote{Correlated errors in large language models,}} in \emph{Proc. ICML}, PMLR 267, 2025, pp. 30038--30066.
+\bibitem{vu} T. Vu et al., \href{https://aclanthology.org/2024.findings-acl.813/}{\enquote{FreshLLMs: Refreshing large language models with search engine augmentation,}} in \emph{Findings of ACL}, 2024, pp. 13697--13720.
+\bibitem{ouyang} J. Ouyang et al., \href{https://aclanthology.org/2025.acl-long.301/}{\enquote{HoH: A dynamic benchmark for evaluating the impact of outdated information on retrieval-augmented generation,}} in \emph{Proc. ACL}, 2025, pp. 6036--6063.
+\bibitem{xie} J. Xie, K. Zhang, J. Chen, R. Lou, and Y. Su, \href{https://proceedings.iclr.cc/paper_files/paper/2024/file/99261adc8a6356b38bcf999bba9a26dc-Paper-Conference.pdf}{\enquote{Adaptive chameleon or stubborn sloth: Revealing the behavior of large language models in knowledge conflicts,}} in \emph{Proc. ICLR}, 2024.
+\bibitem{proposal} X. Zhang, \enquote{Detecting retrieval-induced false consensus in multi-agent RAG systems,} pilot-ready revised research proposal, Wenzhou-Kean University, 2026.
+\bibitem{report} X. Zhang, \enquote{Staleness-associated false consensus in homogeneous retrieval-augmented question answering,} academic report, rev. 004, Wenzhou-Kean University, 2026.
+\end{thebibliography}
+\end{document}
+

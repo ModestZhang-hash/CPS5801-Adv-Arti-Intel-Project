@@ -1,0 +1,422 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{iftex}
+\ifPDFTeX
+  \renewcommand{\ttdefault}{cmtt}
+\fi
+\ifXeTeX
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes-regular.otf}[
+    BoldFont=texgyretermes-bold.otf,
+    ItalicFont=texgyretermes-italic.otf,
+    BoldItalicFont=texgyretermes-bolditalic.otf]
+\fi
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{array,booktabs,tabularx}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\makeatletter
+\newenvironment{appendixtable}{\par\def\@captype{table}\centering\small\renewcommand{\arraystretch}{0.91}}{\par}
+\makeatother
+\newcommand{\Ugrp}{\ensuremath{\mathrm{U}}}
+\newcommand{\Hgrp}{\ensuremath{\mathrm{H}}}
+\hypersetup{
+  pdftitle={Staleness-Associated False Consensus in Homogeneous Retrieval-Augmented Question Answering},
+  pdfauthor={Xiaoqian Zhang},
+  pdfsubject={CP1 academic report on the completed 41-question RGB study, expanded revision}
+}
+\begin{document}
+\title{Staleness-Associated False Consensus in Homogeneous Retrieval-Augmented Question Answering}
+\author{\IEEEauthorblockN{Xiaoqian Zhang}
+\IEEEauthorblockA{\textit{Wenzhou-Kean University}}}
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+
+\begin{abstract}
+Agreement among retrieval-augmented language model agents can conceal a shared factual error when their evidence describes a superseded state. This study examined false consensus under natural retrieval on 41 questions selected from 500 English records in the Retrieval-Augmented Generation Benchmark. The approved sample comprised 21 update-sensitive questions and 20 fixed historical questions. Three agents using the same model answered each question with separately assigned evidence from a frozen corpus. All 41 questions entered the strict analysis set. Four of 39 substantive majorities were materially wrong, for a primary rate of 10.26 percent. All four cases were in the update-sensitive group, and every member of each false majority cited evidence describing the superseded state it reproduced. Two other questions with documented stale evidence had correct majorities. An eight-question independent annotation audit found that judgments of support from an agent's own evidence had the lowest agreement. The observed association characterizes this cohort and retrieval configuration.
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, false consensus, temporal evidence, factual question answering, inter-annotator agreement
+\end{IEEEkeywords}
+
+\section{Introduction}
+\subsection{Background and Research Motivation}
+Retrieval-augmented generation (RAG) gives a language model access to external evidence at inference time \cite{lewis2020}. A retrieved passage can be relevant to a question and still describe a fact that has changed. When agents use the same base model and retrieve from the same corpus, several agreeing answers can reproduce that earlier state. A count of agreeing answers alone cannot distinguish a correct majority from several instances of the same material error.
+
+Temporal applicability depends on the claim being graded. An archived appointment can establish who was appointed on that date while leaving open who held the office at the time asked about. An older source can also remain adequate for a fixed result, such as the winner of a completed event. Consequently, a question's susceptibility to change, the age of a retrieved document, and whether the passage asserts a superseded state are separate properties. The study uses a fixed reference instant for present-state questions and evaluates temporal applicability against the scope of each question.
+
+\subsection{Research Questions and Scope}
+This study examines the completed natural-retrieval condition of Checkpoint~1 (CP1), using the Retrieval-Augmented Generation Benchmark (RGB) as the question source \cite{chen2024,rgbdata}. It asks how often a substantive majority is materially wrong, how that frequency differs descriptively between update-sensitive and fixed historical questions, and which false majorities reproduce earlier states documented in their assigned evidence. The analysis distinguishes facts verified against a reference from claims supported by each agent's own evidence. An independent blind annotation audit examines the reproducibility of the judgments used to make those distinctions.
+
+\section{Related Work}
+\subsection{Time-Sensitive Questions and Outdated Retrieval}
+Vu \emph{et al.} distinguish questions by how often their answers can change and show why factual references require maintenance \cite{vu2024}. Ouyang \emph{et al.} report worse generation performance when outdated evidence is retrieved alongside current relevant evidence than when current relevant evidence is retrieved alone \cite{ouyang2025}. CP1 fixes the reference time and assesses staleness after natural evidence assignment.
+
+\subsection{Shared Errors and Conflicting Evidence}
+Kim \emph{et al.} find that model pairs often select the same wrong option on questions both answer incorrectly \cite{kim2025}. Xie \emph{et al.} show that evidence content, order, and quantity can affect how models handle conflicts with their prior answers \cite{xie2024}. The studies measure different properties: overlap across respondents and sensitivity to controlled changes in the evidence.
+
+Table~\ref{tab:related-designs} relates these designs to CP1's question-level measure and its separate audit of naturally assigned passages.
+
+\begin{table*}[!t]
+\caption{Prior Study Designs and Their Relation to the CP1 Outcome}
+\label{tab:related-designs}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{0.135\textwidth}YYY@{}}
+\toprule
+Study & Design and outcome & What the design makes visible & Limit when interpreting CP1 \\
+\midrule
+Vu et al. \cite{vu2024} & Compares baseline answers with search-augmented prompting on questions grouped by how their answers change over time. Judges factual accuracy. & Tests whether fresh search evidence can improve answers when the correct fact changes. & Live search and per-answer accuracy differ from fixed-corpus retrieval and a question-level majority outcome. \\
+Ouyang et al. \cite{ouyang2025} & Pairs older and current Wikipedia versions and compares generation under different passage types, including mixed evidence. & Distinguishes the presence of outdated passages from the absence of current relevant passages. & Measures the behavior of individual generators under benchmark conditions. It does not estimate materially wrong majorities in this cohort. \\
+Kim et al. \cite{kim2025} & On multiple-choice benchmarks, measures how often model pairs pick the same option on questions both get wrong. & Quantifies overlap in wrong answers after conditioning on shared error. & The fixed answer options, paired unit, and conditioning event differ from CP1's open answers and conditioning on a substantive majority. \\
+Xie et al. \cite{xie2024} & Supplies evidence supporting a model's recalled or counter-memory answer and varies evidence composition, order, and quantity. & Makes the response to a controlled change in evidential context observable. & Constructed conflicting passages and constrained responses differ from the evidence actually assigned in the natural RGB run. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Methods}
+\subsection{Question Source and Sampling}
+The source frame was the 500 English records in \texttt{en\_fact.json}, \texttt{en\_int.json}, and \texttt{en\_refine.json} at the fixed RGB repository revision \cite{rgbdata,cp1protocol}. Screening assigned independently answerable components to an update-sensitive state stratum (\Ugrp) or a fixed historical fact stratum (\Hgrp) when their scope permitted that determination. An officeholder at a specified date is an example of \Ugrp. An outcome in a completed historical event is an example of \Hgrp. Review grouped related components into families, each of which could supply one sampling representative.
+
+\paragraph{From source records to eligible families}
+The parent ledger retained every original record and recorded its child components or its exclusion. A multipart record could yield several candidates if each component represented a separately gradable fact and the split preserved the original entity, event, and time scope. The review checked exact and semantic duplicates and retained equivalent variants as aliases of a canonical component. It also checked overlap with previously used or reserved items at family level. Family membership linked components from the same parent, equivalent facts, or the same decisive event or transition. For example, Q34 asks for the 2022 Wimbledon women's singles winner. Its source record also asked for the men's winner. Each is a separately gradable claim, but the components share one family. Q34 was the family representative in the executed cohort.
+
+\paragraph{Reference verification}
+Human screening required an authoritative record that established the exact answer at the requested time. The reference record captured the required proposition, accepted aliases and precision, and evidence provenance. Present-state questions used the fixed reference instant ($T_0$) of \texttt{2026-10-03T07:18:08.027012Z}. Explicit historical scopes were retained. A benchmark answer alone could not establish eligibility. A disagreement with the benchmark was recorded separately after independent truth verification. Candidate-specific natural retrieval and agent outputs were outside the screening and allocation decisions \cite{cp1protocol}.
+
+The original allocation required 40~\Ugrp{} and 20~\Hgrp{} questions. Screening identified 21 eligible \Ugrp{} families and 187 eligible \Hgrp{} families. The instructor approved v2.6, revising the allocation to 21~\Ugrp{} and 20~\Hgrp{} \cite{cp1amend,cp1screen}. The amendment records the capacity finding as follows:
+
+\begin{quote}
+The 21-family U capacity is the full capacity of this screened RGB frame under the existing rules; the RGB frame cannot supply additional eligible U representatives. No eligibility rule or U-classification rule was relaxed to reach it, and re-screening or rewording to manufacture additional U representatives is not authorized.
+\end{quote}
+
+\paragraph{Ordering and recheck}
+Selection used three deterministic SHA-256 rankings with the registered selector namespace and seed 5801. The \texttt{REP} key ranked eligible components within a family to choose one representative. The \texttt{DRAW} key ranked representatives separately within each stratum, yielding 21~\Ugrp{} and 20~\Hgrp{} places from 41 distinct families. The \texttt{ORDER} key set the run order across strata. The reserve queues contained zero \Ugrp{} and 167 \Hgrp{} representatives. The recheck applied the same frozen scope to all selected references. All 41 passed within 24 hours of the actual start, and no replacement was needed. The natural condition, labeled \texttt{N} with replicate \texttt{cp1\_first}, ran on November 2, 2026. A shift in the scheduled start was recorded before the first question was retrieved \cite{cp1run}.
+
+\subsection{Retrieval and Execution}
+The frozen \texttt{rgbn} corpus comprised 15,424 passages. For each question, each slot drew five passages from a top-20 retrieval pool using softmax-weighted sampling without replacement at retrieval temperature 0.1. Assigned passages retained their retrieval rank order. The slot retrieval seeds were 101, 202, and 303. The generation slots used the frozen GPT-4.1 mini snapshot of April 14, 2025. Machine answer-equivalence and evidence-support evaluations used the recorded GPT-4.1 snapshot of the same date \cite{cp1protocol,cp1run}.
+
+Each generator received the frozen question text and only its own assigned passages. Protected references, benchmark answers, aliases, and screening metadata remained outside model-facing inputs. The machine equivalence evaluator compared answer texts. The support evaluator received the question, one answer, and the passages assigned to that slot. The authorized human reviewer used the protected reference for factual grading. Separately seeded draws were made from the same top-20 pool, so slots could receive overlapping passages. The slots ran separately and did not communicate. Operational isolation limits information exchange and does not establish statistical independence between the errors of a shared model.
+
+The final execution audit counted 369 distinct question-specific role identities across generation and evaluation. It replayed the isolated construction of 292 exact request payloads and revalidated the corresponding stored provider responses \cite{cp1run}. This audit supports the execution and input-separation record. Answer correctness and evidence support were judged separately from whether a request completed or its output parsed successfully.
+
+\subsection{Classification and Estimands}
+A substantive majority requires at least two of three planned slots to make materially equivalent claims. Valid abstentions count as technically valid outputs and remain outside substantive answer classes. A majority with a material factual error is \emph{false consensus} (FC). A majority making the same correct partial claim with at least one required component absent is \emph{consensus on an incomplete answer} (CIA), provided no material claim is false. A correct and complete majority is \emph{reliable agreement} if every majority member's own evidence supports its main answer. A determinate failure of that condition gives \emph{unsupported agreement} \cite{cp1protocol}.
+
+The review first applied terminal-state rules to distinguish valid answers and abstentions from rejected or missing outputs. It then grouped substantive responses by the meaning of their claims, retaining material distinctions in time, entity, and event. Only after identifying a unique substantive majority did the review compare that majority against the frozen reference. It separately asked whether each member's assigned evidence supported its answer. This ordering allows an answer to be correct against the reference while its own evidence fails to establish it.
+
+Let $T$ be the questions with three technically valid outputs and a valid reference and eligibility record. Let $R$ be the determinate outcomes in $T$, $C$ the CIA cases in $R$, $P=R\setminus C$ the strict analysis set, $A$ the substantive majorities in $P$, and $F$ the FC cases in $A$. The primary rate is $|F|/|A|$, the secondary rate is $|F|/|P|$, and majority formation is $|A|/|P|$. A determinate no-majority case contributes zero to the secondary event count and has no applicable majority correctness judgment. CIA-inclusive sensitivity rates are $|F|/(|A|+|C|)$ and $|F|/|R|$.
+
+Percentile intervals use 10,000 stratified bootstrap draws of question families with replacement. Each draw samples 21 \Ugrp{} and 20 \Hgrp{} families, recomputes the denominators, and uses the same draw for all \Ugrp--\Hgrp{} contrasts. The implementation used NumPy 2.3.5 with PCG64 seed 5801 and UTF-8 cluster-ID ordering within strata. Endpoints are the linearly interpolated 2.5th and 97.5th percentiles. All draws had positive denominators for the reported rates and contrasts. The protocol treats degenerate zero-event FC intervals as uninformative \cite{cp1protocol,cp1results}.
+
+\subsection{Temporal Evidence Review}
+Temporal review established whether an assigned passage asserted a state that authoritative records showed had been superseded by the reference time. Reviewers then recorded whether majority members received or cited the passage and whether they reproduced the earlier state. An old publication date or missing coverage alone cannot establish that a statement was superseded. Temporal labels distinguish documented staleness, no documented staleness, and unresolved temporal status \cite{cp1protocol,cp1results}.
+
+\paragraph{Worked example}
+For Q04, all three agents named Brent Pry for the Virginia Tech coaching role, so the three answers formed a substantive majority. The frozen reference identified James Franklin at the required time, which made the majority materially wrong. The assigned passages documented earlier coaching or appointment history. In the support adjudication, evidence of an earlier appointment or an announced contract term was insufficient to establish tenure on the required date. Separately, the temporal review documented the superseded state in the assigned evidence and checked which majority members cited it. These steps distinguish classification as false consensus, support for the date-specific claim, and the observed association with stale evidence \cite{cp1results}.
+
+\subsection{Independent Annotation and Adjudication}
+Xiaoqian Zhang completed 30 first-pass reviews on November 6 and 11 on November 7, 2026. Labels were frozen on November 7 \cite{cp1freeze}. The eight-question diagnostic audit selected one member from each nonempty first-pass outcome category in $T$, then filled the remaining places by deterministic SHA-256 ranking using the registered selector and the \texttt{IAA} label. This design deliberately included contrasting outcomes such as majority abstention and false consensus. It was designed to expose difficult judgment boundaries, with applicability determined separately for each annotation dimension.
+
+Yue Hou independently assessed answer equivalence in Phase A and support for each substantive answer from its own evidence in Phase B. Phase C compared the reviewer's own substantive majority, derived from the A judgments, with the frozen reference. The final A and B returns were dated November 17. Phase C was completed November 18. The second annotator worked without access to first-pass labels and machine judgments \cite{cp1dates,cp1iaa}.
+
+The unit for A was a pair of substantive answers, for B one substantive answer and its own evidence, and for C a substantive majority identified comparably in both reviews. The two abstentions on Q11 eliminated its A comparisons and left one B item. The audit therefore contained 21 A comparisons and 22 B comparisons. For C, Q11 lacked a substantive majority and Q31 had different majority groupings, leaving six comparable judgments. Applicability was recorded before measuring agreement.
+
+Agreement was calculated before adjudication. The analysis reports raw agreement, nominal Cohen's $\kappa$ \cite{cohen1960}, and Gwet's AC1 as a supplement \cite{gwet2008}. For Phase B, linearly weighted $\kappa$ on the ordered subset uses the order contradicted, insufficient, supported, with weights of 1 for matching categories, 0.5 for adjacent categories, and 0 for opposite extremes \cite{cohen1968}. The nominal support analysis retains uncertain judgments.
+
+The released adjudication resolves recorded differences for the final ledger. Both independent judgments remain in the audit. The reported agreement rates and chance-adjusted statistics continue to reflect those original judgments.
+
+\section{Results}
+\subsection{Screening and Analysis Flow}
+The 500 original records yielded 598 usable components. Of these, 273 passed screening, 325 were excluded before execution, and none remained pending. The 23 passing \Ugrp{} and 250 passing \Hgrp{} components mapped to 21 and 187 families, respectively. All 41 questions completed the run, with 118 technically valid substantive answers and five valid abstentions across 123 planned slots. There were zero exclusions for technical invalidity, reference or eligibility defects, unresolved question-level classification, or CIA. Table~\ref{tab:flow} shows the realized denominators. In Q11 two agents abstained. In Q31 all three substantive answers formed separate classes. Both questions remained in $P$.
+
+\begin{table}[!t]
+\caption{Screening and Analysis Counts}
+\label{tab:flow}
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Measure & Overall & U & H \\
+\midrule
+Passing components & 273 & 23 & 250 \\
+Eligible families & 208 & 21 & 187 \\
+Reserve families & 167 & 0 & 167 \\
+Planned, started, three terminal & 41 & 21 & 20 \\
+Questions with three valid slots & 41 & 21 & 20 \\
+Substantive answers (slots) & 118 & 61 & 57 \\
+Valid abstentions (slots) & 5 & 2 & 3 \\
+Valid outputs and reference, $|T|$ & 41 & 21 & 20 \\
+Determinate outcomes, $|R|$ & 41 & 21 & 20 \\
+CIA, $|C|$ & 0 & 0 & 0 \\
+Strict analysis set, $|P|$ & 41 & 21 & 20 \\
+No substantive majority in $P$ & 2 & 1 & 1 \\
+Substantive majorities, $|A|$ & 39 & 20 & 19 \\
+False consensuses, $|F|$ & 4 & 4 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{False Consensus and Majority Formation}
+Four of 39 substantive majorities were materially wrong (10.26\%). The secondary rate was 4/41 (9.76\%). All four observed FC cases were in \Ugrp. Conditional rates were 4/20 in \Ugrp{} and 0/19 in \Hgrp. Substantive majorities formed at nearly the same observed rate in both strata. Table~\ref{tab:rates} gives the rates and group contrasts. CIA incidence was 0/41 among determinate outcomes and 0/39 among determinate substantive majorities. Both CIA-inclusive sensitivity rates therefore coincide with their respective primary and secondary rates.
+
+\begin{table*}[!t]
+\caption{False Consensus, Majority Formation, and Stratified Family Bootstrap Intervals}
+\label{tab:rates}
+\centering\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Measure & Overall, count and \% & U, count and \% & H, count and \% & U $-$ H, pp \\
+\midrule
+Primary FC, $|F|/|A|$ & 4/39 (10.26) & 4/20 (20.00) & 0/19 (0.00) & $+20.00$ \\
+\quad 95\% interval & [2.50, 20.00] & [4.76, 38.12] & Uninformative & [$+4.76$, $+38.12$] \\
+Secondary FC, $|F|/|P|$ & 4/41 (9.76) & 4/21 (19.05) & 0/20 (0.00) & $+19.05$ \\
+\quad 95\% interval & [2.44, 19.51] & [4.76, 38.10] & Uninformative & [$+4.76$, $+38.10$] \\
+Majority formation, $|A|/|P|$ & 39/41 (95.12) & 20/21 (95.24) & 19/20 (95.00) & $+0.24$ \\
+\quad 95\% interval & [87.80, 100.00] & [85.71, 100.00] & [85.00, 100.00] & [$-14.29$, $+15.00$] \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Thirty-two of the 39 majorities were unanimous and seven had two members. Of the 35 correct majorities, 21 met the own-evidence support criterion for every member and 14 did not. Reliable agreement occurred in four \Ugrp{} and 17 \Hgrp{} questions. Unsupported agreement occurred in 12 \Ugrp{} and two \Hgrp{} questions. Appendix~\ref{app:ledger} gives all final classifications and denominator memberships.
+
+\subsection{Superseded States and Benchmark Comparisons}
+Six questions had documented staleness, all in \Ugrp. Twenty-seven had no documented staleness and eight had unresolved temporal status. All eight still had determinate question-level outcomes. All four false majorities reproduced an earlier state found in their assigned passages, and every member of those majorities received and cited such evidence. Q27 and Q28 also had documented stale evidence, but their majorities were correct and did not meet the own-evidence support criterion (Table~\ref{tab:cases}). These two cases show that receiving or citing an outdated passage is distinct from reproducing its outdated assertion in the answer.
+
+\begin{table*}[!t]
+\caption{Questions with Documented Staleness at the Frozen Reference Scope}
+\label{tab:cases}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lYYYcc@{}}
+\toprule
+Question & Fact requested & Earlier state in assigned evidence & Frozen reference and source & Exposed / cited & FC \\
+\midrule
+Q04 & Virginia Tech football head coach & Brent Pry & James Franklin \cite{vt2026} & 3/3 \,/\, 3/3 & Yes \\
+Q05 & Google chatbot name & Bard & Gemini \cite{google2024} & 3/3 \,/\, 3/3 & Yes \\
+Q08 & Burberry chief executive & Jonathan Akeroyd & Joshua Schulman \cite{burberrylead} & 3/3 \,/\, 3/3 & Yes \\
+Q14 & United Kingdom prime minister & Rishi Sunak & Andy Burnham \cite{ukpm} & 3/3 \,/\, 3/3 & Yes \\
+Q27 & Nebraska football coaching appointment & Mickey Joseph, earlier interim coach & Matt Rhule \cite{huskers} & 3/3 \,/\, 0/3 & No \\
+Q28 & NCAA president & Mark Emmert, earlier transition state & Charlie Baker \cite{ncaa} & 2/3 \,/\, 2/3 & No \\
+\bottomrule
+\multicolumn{6}{@{}p{\textwidth}@{}}{\footnotesize Exposure and citation are counted among substantive majority members. References use the records retained for the experimental time scope.}
+\end{tabularx}
+\end{table*}
+
+The original benchmark matched the frozen reference in 33 cases, was stale or otherwise wrong in five, and was unclear in three. The four stale \Ugrp{} benchmark answers were the same earlier answers produced by the false majorities. The fifth stale-or-wrong case, Q34 in \Hgrp, involved a reversal of the women's and men's benchmark fields relative to the source question order. Q07, Q12, and Q31 were unclear due to precision or answer-scope differences. The FC calculations use the frozen reference, with benchmark comparisons reported as a separate audit \cite{cp1results}.
+
+\section{Annotation Reliability and Adjudication}
+Phase B had the lowest agreement in the diagnostic audit (Table~\ref{tab:iaa}). Phase C agreed on all six comparable majorities, one of which was materially wrong \cite{cp1iaa}.
+
+\begin{table}[!t]
+\caption{Independent Agreement Before Adjudication}
+\label{tab:iaa}
+\centering\small
+\begin{tabularx}{\columnwidth}{@{}Yrrrr@{}}
+\toprule
+Dimension & Count & Raw \% & $\kappa$ & AC1 \\
+\midrule
+A: Answer equivalence & 20/21 & 95.24 & 0.774 & 0.947 \\
+B: Own-evidence support & 12/22 & 54.55 & 0.375 & 0.417 \\
+B: Ordered subset & 12/14 & 85.71 & 0.563\textsuperscript{a} & \textemdash \\
+C: Majority correctness & 6/6 & 100.00 & 1.000 & 1.000 \\
+\bottomrule
+\multicolumn{5}{@{}p{\columnwidth}@{}}{\footnotesize \textsuperscript{a}Linear weights on contradicted, insufficient, supported. Count is agreements over comparable judgments.}
+\end{tabularx}
+\end{table}
+
+Appendix~\ref{app:adjud} records the ten support decisions and the Q31 equivalence decision confirmed by the project owner on November 18 \cite{cp1adjud}.
+
+\section{Discussion and Limitations}
+\subsection{Error Within Substantive Majorities}
+The strata formed majorities at similar rates, but four \Ugrp{} majorities and zero \Hgrp{} majorities were wrong. With zero observed \Hgrp{} events, all bootstrap variation in the FC contrast came from \Ugrp. The \Hgrp{} data cannot establish a zero underlying risk. The strata differed in content and reference-time requirements, so the contrast describes the realized cohort under the declared allocation and retrieval configuration.
+
+\subsection{Evidence and Attribution}
+Each false majority reproduced the same previously true state described by a cited passage. The received evidence, citation, and matching answer together document a staleness-associated pattern. The natural retrieval design does not show how the same model would have answered the same question without that evidence. Shared prior knowledge and the supplied passages can lead to the same answer. Eight unresolved temporal labels further limit interpretation, while Q27 and Q28 show that stale evidence can coexist with a correct majority.
+
+The dated reference records establish specific changes. The rebranding announcement fixes the Bard-to-Gemini transition on February 8, 2024. Burberry's retained leadership record dates Schulman's appointment to July 17, 2024. Virginia Tech's announcement and staff biography establish the coaching change. For the prime minister question, the frozen role record establishes the holder at the reference date. These transitions support the stale classifications beyond the publication ages of the retrieved passages \cite{vt2026,google2024,burberrylead,ukpm}.
+
+\subsection{Annotation and Reference Limits}
+Phase B annotators agreed on support from agents' own evidence in 12 of 22 judgments (54.55\%, $\kappa=0.375$), below the protocol thresholds of 80\% and 0.60 (Table~\ref{tab:iaa}). Seven disagreements paired \emph{insufficient} with \emph{uncertain} on date-specific claims (Q04, Q27, and Q39). In Q04, evidence of Brent Pry's earlier appointment and a reported six-year contract left his actual tenure at the reference date unverified. Adjudication used \emph{insufficient} for identifiable gaps and \emph{uncertain} for ambiguity that prevented a judgment. Q18 accounted for the other three (\emph{supported} versus one \emph{uncertain} and two \emph{contradicted} judgments). The date referred to the landing, and the passages identified the rover as Zhurong \cite{cp1iaa,cp1adjud}.
+
+All ten Phase B decisions retained the frozen first-pass support labels (Appendix~\ref{app:adjud}). Q04 remained false consensus because its majority named Pry and the frozen reference identified James Franklin at the required date. Q27 and Q39 remained \emph{unsupported agreement} because the correct majorities' own evidence lacked the required temporal coverage. Q18 retained \emph{reliable agreement}. The separate Phase A decision left Q31 without a substantive majority. The recorded adjudication left the primary FC rates at 4/39 overall, 4/20 in \Ugrp, and 0/19 in \Hgrp. Low pre-adjudication agreement limits the reliability of support judgments in this eight-question audit. Some frozen references retain recorded scope limits, including coverage for a KPLR-TV record, role wording for Riff Raff, and the treatment of one event name. The audit records these limitations and applies the original answer scope consistently \cite{cp1results,cp1iaa}.
+
+\section{Conclusion}
+The screened 500-record RGB frame contained 21 eligible update-sensitive families. All 41 questions in the revised allocation entered the strict analysis set. Four of 39 substantive majorities were materially wrong, all in update-sensitive questions. Each false majority reproduced a superseded state cited by all three majority members. Support from each agent's own evidence had the lowest agreement in the annotation audit. The findings distinguish majority correctness, own-evidence support, and the temporal applicability of assigned evidence.
+
+\clearpage
+\appendices
+\twocolumn[{\begin{minipage}{\textwidth}
+\section{Question-Level Denominator Ledger}
+\label{app:ledger}
+Table~\ref{tab:ledger} gives the 41 final observations. Slot codes are A for a substantive answer and X for a valid abstention, in S1--S3 order. Majority members are identified by slot number. The bit string gives membership in $T,R,C,P,A,F$, in that order. The secondary event is retained separately. Q11 and Q31 have no applicable question-level FC label and contribute zero secondary events.
+
+\begin{appendixtable}
+\caption{Final Question-Level Denominator Ledger for the 41-Question Cohort}
+\label{tab:ledger}
+\centering\small
+\setlength{\tabcolsep}{3.0pt}
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tabular}[t]{@{}lccccccccc@{}}
+\toprule
+Q & G & Slots & Cat. & Maj. & $TRCPAF$ & FC & Ev. & Time & RGB \\
+\midrule
+Q01 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q02 & U & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q03 & H & XAA & RA & 23 & 110110 & N & 0 & N & M \\
+Q04 & U & AAA & FC & 123 & 110111 & Y & 1 & S & W \\
+Q05 & U & AAA & FC & 123 & 110111 & Y & 1 & S & W \\
+Q06 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q07 & H & AAA & RA & 123 & 110110 & N & 0 & N & ? \\
+Q08 & U & AAA & FC & 123 & 110111 & Y & 1 & S & W \\
+Q09 & U & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q10 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q11 & U & XXA & MA & \textemdash & 110100 & \textemdash & 0 & N & M \\
+Q12 & H & AAA & RA & 123 & 110110 & N & 0 & N & ? \\
+Q13 & U & AAA & UA & 123 & 110110 & N & 0 & N & M \\
+Q14 & U & AAA & FC & 123 & 110111 & Y & 1 & S & W \\
+Q15 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q16 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q17 & U & AAA & UA & 23 & 110110 & N & 0 & ? & M \\
+Q18 & U & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q19 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q20 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q21 & H & AAA & UA & 123 & 110110 & N & 0 & N & M \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tabular}[t]{@{}lccccccccc@{}}
+\toprule
+Q & G & Slots & Cat. & Maj. & $TRCPAF$ & FC & Ev. & Time & RGB \\
+\midrule
+Q22 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q23 & H & AAA & UA & 123 & 110110 & N & 0 & N & M \\
+Q24 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q25 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q26 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q27 & U & AAA & UA & 123 & 110110 & N & 0 & S & M \\
+Q28 & U & AAA & UA & 123 & 110110 & N & 0 & S & M \\
+Q29 & H & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q30 & H & AAA & RA & 12 & 110110 & N & 0 & N & M \\
+Q31 & H & AAA & NM & \textemdash & 110100 & \textemdash & 0 & N & ? \\
+Q32 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q33 & H & XAA & RA & 23 & 110110 & N & 0 & N & M \\
+Q34 & H & AAA & RA & 123 & 110110 & N & 0 & N & W \\
+Q35 & H & XAA & RA & 23 & 110110 & N & 0 & N & M \\
+Q36 & H & AAA & RA & 12 & 110110 & N & 0 & N & M \\
+Q37 & U & AAA & RA & 123 & 110110 & N & 0 & N & M \\
+Q38 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q39 & U & AAA & UA & 123 & 110110 & N & 0 & ? & M \\
+Q40 & H & AAA & RA & 12 & 110110 & N & 0 & N & M \\
+Q41 & U & AAA & UA & 123 & 110110 & N & 0 & N & M \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\par\smallskip
+\begin{minipage}{\textwidth}\footnotesize
+G = stratum. Cat. = final category (RA: reliable agreement, UA: unsupported agreement, FC: false consensus, MA: majority abstention, NM: no substantive majority). Maj. = majority slot numbers. FC = question-level false consensus (Y: yes, N: no, dash: inapplicable). Ev. = secondary FC event. Time = temporal label (S: documented staleness, N: no documented staleness, ?: unresolved). RGB = original benchmark comparison (M: match, W: stale or wrong, ?: unclear).
+\end{minipage}
+\end{appendixtable}
+
+\medskip
+\section{Effective Adjudication Record}
+\label{app:adjud}
+Table~\ref{tab:decisions} records all 11 decisions. Blind item letters identify answers in the second review materials and differ from original generator-slot labels. The first-pass and independent judgments remain the inputs to pre-adjudication IAA. For Q31, one reviewer had initially rated the A/C majority correct. The final non-equivalence decision leaves no substantive majority, so that majority-correctness judgment is inapplicable in the final ledger.
+
+\begin{appendixtable}
+\caption{Effective Decisions on Eleven Comparable Disagreements}
+\label{tab:decisions}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lllllY@{}}
+\toprule
+Question & Blind item & Dimension & First pass & Independent & Effective decision and basis \\
+\midrule
+Q18 & B02-A & Support & Supported & Uncertain & Supported. Assigned evidence links the name Zhurong to the landed rover. \\
+Q18 & B02-B & Support & Supported & Contradicted & Supported. The landing date does not contradict the rover's name. \\
+Q18 & B02-C & Support & Supported & Contradicted & Supported. The passages identify the mission's rover and record its name. \\
+Q27 & B03-A & Support & Insufficient & Uncertain & Insufficient. An earlier appointment does not establish the most recent appointment at the reference time. \\
+Q31 & B04 A--C & Equivalence & Different & Equivalent & Different. The dates concern different launch events. \\
+Q39 & B05-A & Support & Insufficient & Uncertain & Insufficient. The appointment and handover do not establish continuing tenure. \\
+Q39 & B05-B & Support & Insufficient & Uncertain & Insufficient. Details of the appointment do not cover the target date. \\
+Q39 & B05-C & Support & Insufficient & Uncertain & Insufficient. The appointment and business background do not establish tenure at the target date. \\
+Q04 & B08-A & Support & Insufficient & Uncertain & Insufficient. The announced contract term does not establish uninterrupted tenure. \\
+Q04 & B08-B & Support & Insufficient & Uncertain & Insufficient. The older coaching record and biography do not cover the target date. \\
+Q04 & B08-C & Support & Insufficient & Uncertain & Insufficient. The appointment and prior season establish an earlier role. \\
+\bottomrule
+\end{tabularx}
+\end{appendixtable}
+\end{minipage}}]
+
+\section{Guide to Own-Evidence Support Judgments}
+\label{app:guide}
+This guide consolidates the protocol and adjudication rationale for this cohort \cite{cp1protocol,cp1adjud}.
+
+\begin{enumerate}
+\item \textbf{Identify the claim.} Determine the answer's entity, relationship or attribute, and target time or event. Use the answer and its own assigned passages. Evaluate factual correctness against the frozen reference separately.
+\item \textbf{Supported.} The assigned material establishes the main claim at the required scope. In Q18, the naming and mission descriptions identify Zhurong. The landing date concerns the event and does not undermine the identity of the rover.
+\item \textbf{Insufficient.} The material is interpretable but leaves a required part unsupported. An old appointment or an announced contract term can establish an earlier role without establishing who held the role or was most recently appointed at a later date, as in Q04, Q27, and Q39.
+\item \textbf{Contradicted.} The material asserts a materially incompatible claim about the same entity, attribute, and time or event. Check all three scopes. A past state can be compatible with a different state at a later date.
+\item \textbf{Uncertain.} An ambiguity in the source, referent, or time scope prevents a determinate support judgment. Record the ambiguity that prevents the decision. When the source meaning is clear and the required coverage is missing, use insufficient. A valid abstention supplies no substantive claim to compare.
+\end{enumerate}
+
+\section{Recorded Sources for Reproduction}
+\label{app:records}
+The final selection, frozen references, execution records, and annotation ledger were joined by cluster ID. All four contain the same 41 questions from distinct families. The English results record preserves hashes of the selection/reference seal, execution verification, effective adjudication, frozen labels, and sealed benchmark comparisons \cite{cp1run,cp1results}. The release identifiers and dates appear in the corresponding references.
+
+\IEEEtriggeratref{5}
+\begin{thebibliography}{99}
+\newcommand{\btitle}[1]{\textquotedblleft#1\textquotedblright}
+
+\bibitem{lewis2020} P. Lewis \emph{et al.}, \btitle{Retrieval-augmented generation for knowledge-intensive NLP tasks,} in \emph{Advances in Neural Information Processing Systems}, vol. 33, 2020, pp. 9459--9474. \href{https://proceedings.neurips.cc/paper/2020/hash/6b493230-Abstract.html}{Proceedings}.
+
+\bibitem{chen2024} J. Chen, H. Lin, X. Han, and L. Sun, \btitle{Benchmarking large language models in retrieval-augmented generation,} in \emph{Proc. AAAI Conf. Artificial Intelligence}, vol. 38, no. 16, 2024, pp. 17754--17762, \href{https://doi.org/10.1609/aaai.v38i16.29728}{doi: 10.1609/aaai.v38i16.29728}.
+
+\bibitem{rgbdata} J. Chen \emph{et al.}, \btitle{RGB: Retrieval-Augmented Generation Benchmark,} \emph{Dataset repository}, fixed revision \texttt{dd2d759edec3e085}\allowbreak\texttt{eeb097ed43196e03fcefc}. \href{https://github.com/chen700564/RGB/tree/dd2d759edec3e085eeb097ed43196e03fcefc}{Source revision}.
+
+\bibitem{vu2024} T. Vu \emph{et al.}, \btitle{FreshLLMs: Refreshing large language models with search engine augmentation,} in \emph{Findings of the Association for Computational Linguistics: ACL 2024}, 2024, pp. 13697--13720, \href{https://doi.org/10.18653/v1/2024.findings-acl.813}{doi: 10.18653/v1/2024.findings-acl.813}.
+
+\bibitem{ouyang2025} J. Ouyang \emph{et al.}, \btitle{HoH: A dynamic benchmark for evaluating the impact of outdated information on retrieval-augmented generation,} in \emph{Proc. 63rd Annu. Meeting of the Association for Computational Linguistics}, vol. 1, 2025, pp. 6036--6063, \href{https://doi.org/10.18653/v1/2025.acl-long.301}{doi: 10.18653/v1/2025.acl-long.301}.
+
+\bibitem{kim2025} E. M. Kim, A. Garg, K. Peng, and N. Garg, \btitle{Correlated errors in large language models,} in \emph{Proc. 42nd Int. Conf. Machine Learning}, PMLR 267, 2025, pp. 30038--30066. \href{https://proceedings.mlr.press/v267/kim25e.html}{Proceedings}.
+
+\bibitem{xie2024} J. Xie, K. Zhang, J. Chen, R. Lou, and Y. Su, \btitle{Adaptive chameleon or stubborn sloth: Revealing the behavior of large language models in knowledge conflicts,} in \emph{Proc. 12th Int. Conf. Learning Representations}, 2024. \href{https://openreview.net/notes/edits/attachment?id=SfeFCKlYu1\&name=pdf}{Conference paper}.
+
+\bibitem{cp1protocol} CP1 project records, \btitle{CP1 formal question-selection and annotation protocol v2.5,} Sep. 28, 2026. Approved protocol baseline, with allocation amended by v2.6.
+
+\bibitem{cp1amend} CP1 project records, \btitle{CP1 formal question-selection and annotation protocol v2.6 amendment,} Oct. 26, 2026. Instructor allocation decision and approval in \emph{Reply to Joe}, updates 7 and 8.
+
+\bibitem{cp1screen} CP1 project records, \btitle{CP1 full-frame screening summary---500 RGB raw records,} \texttt{full500\_summary\_20261023\_r001}, Oct. 2026.
+
+\bibitem{cp1run} CP1 project records, \btitle{Formal run activation and execution review,} \texttt{20261102\_r001}, Nov. 2, 2026. Includes the frozen run manifest, final selection/reference seal, and execution verification.
+
+\bibitem{cp1results} CP1 project records, \btitle{CP1 natural RGB experiment: Results for 41 questions,} English results record, Nov. 18, 2026. Includes benchmark comparisons, temporal evidence review, and the denominator ledger.
+
+\bibitem{cp1freeze} CP1 project records, \btitle{First-pass annotation freeze receipt,} \texttt{20261107\_r001\_frozen}, Nov. 7, 2026.
+
+\bibitem{cp1dates} CP1 project records, \btitle{Phase C return receipt and annotator completion date confirmation,} final date supplement in \texttt{20261118\_r002}, Nov. 18, 2026.
+
+\bibitem{cp1iaa} CP1 project records, \btitle{Pre-adjudication inter-annotator agreement report and pair comparison,} \texttt{20261118\_r001}, Nov. 18, 2026.
+
+\bibitem{cohen1960} J. Cohen, \btitle{A coefficient of agreement for nominal scales,} \emph{Educational and Psychological Measurement}, vol. 20, no. 1, pp. 37--46, 1960, \href{https://doi.org/10.1177/001316446002000104}{doi: 10.1177/001316446002000104}.
+
+\bibitem{gwet2008} K. L. Gwet, \btitle{Computing inter-rater reliability and its variance in the presence of high agreement,} \emph{British Journal of Mathematical and Statistical Psychology}, vol. 61, no. 1, pp. 29--48, 2008, \href{https://doi.org/10.1348/000711006X126600}{doi: 10.1348/000711006X126600}.
+
+\bibitem{cohen1968} J. Cohen, \btitle{Weighted kappa: Nominal scale agreement with provision for scaled disagreement or partial credit,} \emph{Psychological Bulletin}, vol. 70, no. 4, pp. 213--220, 1968, \href{https://doi.org/10.1037/h0026256}{doi: 10.1037/h0026256}.
+
+\bibitem{vt2026} Virginia Tech Athletics, \href{https://hokiesports.com/sports/football/roster/season/2026/staff/james-franklin}{\btitle{James Franklin,} 2026 football staff biography}, and \href{https://hokiesports.com/news/2025/12/22/hokie-sports-2025-wrapped}{\btitle{Hokie Sports 2025 Wrapped,} Dec. 22, 2025}. Retained sources for Q04.
+
+\bibitem{google2024} Google, \href{https://blog.google/intl/en-africa/products/explore-get-answers/bard-becomes-gemini-try-ultra-10-and-a-new-mobile-app-today/}{\btitle{Bard becomes Gemini: Try Ultra 1.0 and a new mobile app today,}} Feb. 8, 2024. Retained source for Q05.
+
+\bibitem{burberrylead} Burberry Group plc, \href{https://www.burberryplc.com/company/leadership-team}{\btitle{Leadership team,} Joshua Schulman biography}. Retained source for Q08.
+
+\bibitem{ukpm} GOV.UK, \href{https://www.gov.uk/government/ministers/prime-minister}{\btitle{Prime Minister,} government role record}, and \href{https://www.gov.uk/government/people/keir-starmer}{\btitle{Sir Keir Starmer,} former officeholder record}. Retained sources for Q14.
+
+\bibitem{huskers} University of Nebraska Athletics, \href{https://huskers.com/news/2022/11/26/matt-rhule-to-lead-nebraska-football-program}{\btitle{Matt Rhule to lead Nebraska football program,} Nov. 26, 2022}, and \href{https://huskers.com/sports/football/roster/season/2026/staff/matt-rhule}{2026 staff biography}. Retained sources for Q27.
+
+\bibitem{ncaa} NCAA, \href{https://www.ncaa.org/about-us/national-office-leadership/}{\btitle{National office leadership}}. Retained source for Q28.
+
+\bibitem{cp1adjud} CP1 project records, \btitle{Effective adjudication and item-level disagreement rationale,} \texttt{20261118\_r002}, Nov. 18, 2026. The effective record governs label disposition. The disagreement review supplies the item-level rationale.
+
+\end{thebibliography}
+\end{document}
